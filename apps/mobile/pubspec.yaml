@@ -1,7 +1,7 @@
 name: dailio
 description: "Dailio — gym management mobile app"
 publish_to: "none"
-version: 0.1.22+24
+version: 0.1.23+25
 
 environment:
   sdk: ^3.5.0
