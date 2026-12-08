@@ -231,6 +231,9 @@ class OperatorApi implements OperatorGateway {
 
   Future<Map<String, Object?>> get(String path) => _authenticated("GET", path);
 
+  Future<Map<String, Object?>> uploadAttachment(String path, List<int> bytes) =>
+      _authenticated('PUT', path, bytes: bytes);
+
   Future<Map<String, Object?>> command(
     String businessId,
     String commandId,
@@ -254,6 +257,7 @@ class OperatorApi implements OperatorGateway {
     String path, {
     Map<String, Object?>? body,
     String? key,
+    List<int>? bytes,
   }) async {
     final existing = _session;
     if (existing == null) throw const OperatorResponse(401);
@@ -264,6 +268,7 @@ class OperatorApi implements OperatorGateway {
         access: existing.access,
         body: body,
         key: key,
+        bytes: bytes,
       );
       if (sessionId != existing.id) throw const OperatorResponse(401);
       return result;
@@ -282,6 +287,7 @@ class OperatorApi implements OperatorGateway {
         access: await accessToken(),
         body: body,
         key: key,
+        bytes: bytes,
       );
       if (sessionId != existing.id) throw const OperatorResponse(401);
       return result;
@@ -327,6 +333,7 @@ class OperatorApi implements OperatorGateway {
     String? access,
     Map<String, Object?>? body,
     String? key,
+    List<int>? bytes,
   }) async {
     final target = origin.resolve(path);
     if (target.origin != origin.origin)
@@ -340,6 +347,10 @@ class OperatorApi implements OperatorGateway {
     if (body != null) {
       request.headers.contentType = ContentType.json;
       request.write(jsonEncode(body));
+    } else if (bytes != null) {
+      request.headers.contentType = ContentType.binary;
+      request.contentLength = bytes.length;
+      request.add(bytes);
     }
     final response = await request.close().timeout(timeout);
     if (response.statusCode < 200 || response.statusCode >= 300) {

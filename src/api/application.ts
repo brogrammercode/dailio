@@ -33,6 +33,26 @@ import {
   RepresentativeConfigurationHttpModule,
   type RepresentativeConfigurationOptions,
 } from "./representative-configuration-http.js";
+import {
+  RecordMediaHttpModule,
+  type RecordMediaOptions,
+} from "./record-media-http.js";
+import {
+  AttendancePolicyHttpModule,
+  type AttendancePolicyOptions,
+} from "./attendance-policy-http.js";
+import {
+  AttendanceEvidenceHttpModule,
+  type AttendanceEvidenceOptions,
+} from "./attendance-evidence-http.js";
+import {
+  AttendanceSessionsHttpModule,
+  type AttendanceSessionsOptions,
+} from "./attendance-sessions-http.js";
+import {
+  SubscriptionReadHttpModule,
+  type SubscriptionReadOptions,
+} from "./subscription-plans-http.js";
 
 export async function createApplication(
   identity?: IdentityHttpOptions,
@@ -42,11 +62,41 @@ export async function createApplication(
   operatorContext?: OperatorContextHttpOptions,
   customerQr?: CustomerQrOptions,
   representative?: RepresentativeConfigurationOptions,
+  operations?: {
+    media?: RecordMediaOptions;
+    attendancePolicy?: AttendancePolicyOptions;
+    attendanceEvidence?: AttendanceEvidenceOptions;
+    attendanceSessions?: AttendanceSessionsOptions;
+    subscriptionRead?: SubscriptionReadOptions;
+  },
 ): Promise<NestNodeApplication> {
   const app = await NestFactory.create<NestNodeApplication>(
     {
       module: AppModule,
       imports: [
+        ...(operations?.subscriptionRead
+          ? [SubscriptionReadHttpModule.register(operations.subscriptionRead)]
+          : []),
+        ...(operations?.attendanceSessions
+          ? [
+              AttendanceSessionsHttpModule.register(
+                operations.attendanceSessions,
+              ),
+            ]
+          : []),
+        ...(operations?.attendanceEvidence
+          ? [
+              AttendanceEvidenceHttpModule.register(
+                operations.attendanceEvidence,
+              ),
+            ]
+          : []),
+        ...(operations?.attendancePolicy
+          ? [AttendancePolicyHttpModule.register(operations.attendancePolicy)]
+          : []),
+        ...(operations?.media
+          ? [RecordMediaHttpModule.register(operations.media)]
+          : []),
         ...(operatorContext
           ? [OperatorContextHttpModule.register(operatorContext)]
           : []),

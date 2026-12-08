@@ -534,7 +534,7 @@ CREATE TABLE op.directory_event_outbox (
   id op.platform_id PRIMARY KEY,
   business_id op.platform_id NOT NULL,
   audit_id op.platform_id NOT NULL,
-  event text NOT NULL CHECK (event IN ('person_created', 'person_linked', 'company_created', 'team_created', 'team_member_added', 'capacity_activated', 'capacity_deactivated', 'contact_granted', 'contact_accepted', 'staff_invited', 'staff_invite_accepted', 'staff_invite_revoked', 'staff_access_requested', 'staff_access_approved', 'ownership_transfer_invited', 'ownership_transfer_revoked', 'ownership_transferred', 'ownership_relinquished', 'representative_granted', 'representative_expired', 'representative_renewed', 'representative_revoked', 'customer_form_released', 'customer_form_submitted')),
+  event text NOT NULL CHECK (event IN ('person_created', 'person_linked', 'company_created', 'team_created', 'team_member_added', 'capacity_activated', 'capacity_deactivated', 'contact_granted', 'contact_accepted', 'staff_invited', 'staff_invite_accepted', 'staff_invite_revoked', 'staff_access_requested', 'staff_access_approved', 'ownership_transfer_invited', 'ownership_transfer_revoked', 'ownership_transferred', 'ownership_relinquished', 'representative_granted', 'representative_expired', 'representative_renewed', 'representative_revoked', 'customer_form_released', 'customer_form_submitted', 'media_attached', 'media_rejected', 'attendance_policy_published', 'attendance_evidence_captured', 'attendance_selfie_verified', 'attendance_clocked_in', 'attendance_clocked_out', 'attendance_punch_corrected', 'subscription_plan_version_created', 'subscription_drafted')),
   subject_id op.platform_id NOT NULL,
   actor_id op.platform_id NOT NULL REFERENCES op.users(id),
   caller text NOT NULL CHECK (caller IN ('operator','customer-qr','representative','workflow','import','provider-event')),
@@ -1470,5 +1470,190 @@ CREATE POLICY customer_form_release_scope ON op.customer_form_releases TO op_bus
   WITH CHECK (business_id=nullif(current_setting('dailio.business_id',true),'')
     AND released_by=nullif(current_setting('dailio.actor_id',true),''));
 GRANT SELECT, INSERT ON op.customer_form_releases TO op_business_runtime;
+
+ALTER TABLE op.custom_records ADD UNIQUE (business_id,id);
+-- Saved record attachment metadata. The bytes remain in authenticated object storage.
+CREATE TABLE op.record_media (
+  id op.platform_id PRIMARY KEY, business_id op.platform_id NOT NULL,
+  record_id op.platform_id NOT NULL, added_by op.platform_id NOT NULL REFERENCES op.users(id),
+  mime text NOT NULL CHECK (mime IN ('image/jpeg','image/png','image/webp','application/pdf','text/csv',
+    'application/vnd.ms-excel','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document')),
+  expected_bytes integer NOT NULL CHECK (expected_bytes BETWEEN 1 AND 3145728),
+  expected_digest text NOT NULL CHECK (expected_digest ~ '^[a-f0-9]{64}),
+  state text NOT NULL DEFAULT 'pending' CHECK (state IN ('pending','quarantined','failed','rejected','ready')),
+  updated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  UNIQUE (business_id,record_id,id), UNIQUE (business_id,record_id,expected_digest),
+  FOREIGN KEY (business_id,record_id) REFERENCES op.custom_records(business_id,id)
+);
+ALTER TABLE op.record_media ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.record_media FORCE ROW LEVEL SECURITY;
+CREATE POLICY scoped_record_media ON op.record_media TO op_business_runtime
+  USING (business_id=nullif(current_setting('dailio.business_id',true),''))
+  WITH CHECK (business_id=nullif(current_setting('dailio.business_id',true),'')
+    AND added_by=nullif(current_setting('dailio.actor_id',true),''));
+GRANT SELECT,INSERT ON op.record_media TO op_business_runtime;
+GRANT UPDATE (state,updated_at) ON op.record_media TO op_business_runtime;
+
+-- Attendance policy publications are append-only and effect-bound.
+CREATE TABLE op.attendance_policy_versions (
+  id op.platform_id PRIMARY KEY, business_id op.platform_id NOT NULL REFERENCES op.businesses(id),
+  binding_kind text NOT NULL CHECK (binding_kind IN ('business','role','person')),
+  binding_id op.platform_id NOT NULL, revision integer NOT NULL CHECK (revision > 0),
+  role_id op.platform_id GENERATED ALWAYS AS (CASE WHEN binding_kind='role' THEN binding_id END) STORED,
+  person_id op.platform_id GENERATED ALWAYS AS (CASE WHEN binding_kind='person' THEN binding_id END) STORED,
+  priority integer NOT NULL CHECK ((binding_kind='role' AND priority BETWEEN 1 AND 10000) OR
+                                 (binding_kind<>'role' AND priority=0)),
+  rules jsonb NOT NULL CHECK (jsonb_typeof(rules)='object'),
+  published_by op.platform_id NOT NULL REFERENCES op.users(id),
+  effect_id op.platform_id NOT NULL UNIQUE, published_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  UNIQUE (business_id,id), UNIQUE (business_id,binding_kind,binding_id,revision),
+  CHECK (binding_kind<>'business' OR binding_id=business_id),
+  FOREIGN KEY (business_id,role_id) REFERENCES op.staff_roles(business_id,id),
+  FOREIGN KEY (business_id,person_id) REFERENCES op.business_people(business_id,id),
+  FOREIGN KEY (business_id,published_by,effect_id) REFERENCES op.directory_commands(business_id,actor_id,id)
+    DEFERRABLE INITIALLY DEFERRED
+);
+ALTER TABLE op.attendance_policy_versions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.attendance_policy_versions FORCE ROW LEVEL SECURITY;
+CREATE POLICY scoped_attendance_policy ON op.attendance_policy_versions TO op_business_runtime
+  USING (business_id=nullif(current_setting('dailio.business_id',true),''))
+  WITH CHECK (business_id=nullif(current_setting('dailio.business_id',true),'')
+    AND published_by=nullif(current_setting('dailio.actor_id',true),''));
+GRANT SELECT,INSERT ON op.attendance_policy_versions TO op_business_runtime;
+
+CREATE TABLE op.attendance_evidence (
+  id op.platform_id PRIMARY KEY, business_id op.platform_id NOT NULL,
+  person_id op.platform_id NOT NULL, actor_id op.platform_id NOT NULL REFERENCES op.users(id),
+  direction text NOT NULL CHECK (direction IN ('in','out')),
+  policy_id op.platform_id NOT NULL, snapshot jsonb NOT NULL CHECK (jsonb_typeof(snapshot)='object'),
+  confirmed boolean NOT NULL, qr_verified boolean NOT NULL, location jsonb, photo jsonb,
+  photo_state text CHECK (photo_state IN ('pending','ready','rejected')), photo_at timestamptz,
+  expires_at timestamptz NOT NULL, created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  effect_id op.platform_id NOT NULL UNIQUE,
+  CHECK ((photo IS NULL)=(photo_state IS NULL)),
+  CHECK ((photo_state IS NOT DISTINCT FROM 'ready')=(photo_at IS NOT NULL)),
+  UNIQUE (business_id,person_id,id),
+  FOREIGN KEY (business_id,person_id) REFERENCES op.business_people(business_id,id),
+  FOREIGN KEY (business_id,policy_id) REFERENCES op.attendance_policy_versions(business_id,id),
+  FOREIGN KEY (business_id,actor_id,effect_id) REFERENCES op.directory_commands(business_id,actor_id,id)
+    DEFERRABLE INITIALLY DEFERRED
+);
+ALTER TABLE op.attendance_evidence ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.attendance_evidence FORCE ROW LEVEL SECURITY;
+CREATE POLICY scoped_attendance_evidence ON op.attendance_evidence TO op_business_runtime
+  USING (business_id=nullif(current_setting('dailio.business_id',true),'')
+    AND actor_id=nullif(current_setting('dailio.actor_id',true),''))
+  WITH CHECK (business_id=nullif(current_setting('dailio.business_id',true),'')
+    AND actor_id=nullif(current_setting('dailio.actor_id',true),''));
+GRANT SELECT,INSERT ON op.attendance_evidence TO op_business_runtime;
+GRANT UPDATE (photo_state,photo_at) ON op.attendance_evidence TO op_business_runtime;
+
+CREATE TABLE op.attendance_sessions (
+  id op.platform_id PRIMARY KEY, business_id op.platform_id NOT NULL,
+  person_id op.platform_id NOT NULL, policy_id op.platform_id NOT NULL,
+  snapshot jsonb NOT NULL CHECK (jsonb_typeof(snapshot)='object' AND snapshot->>'policyId'=policy_id::text),
+  opened_at timestamptz NOT NULL, opened_local_day date NOT NULL,
+  closed_at timestamptz, closed_local_day date,
+  CHECK ((closed_at IS NULL)=(closed_local_day IS NULL) AND (closed_at IS NULL OR closed_at>=opened_at)),
+  UNIQUE (business_id,person_id,id),
+  FOREIGN KEY (business_id,person_id) REFERENCES op.business_people(business_id,id),
+  FOREIGN KEY (business_id,policy_id) REFERENCES op.attendance_policy_versions(business_id,id)
+);
+CREATE UNIQUE INDEX one_open_attendance_session ON op.attendance_sessions(business_id,person_id)
+  WHERE closed_at IS NULL;
+CREATE TABLE op.attendance_punches (
+  id op.platform_id PRIMARY KEY, business_id op.platform_id NOT NULL,
+  person_id op.platform_id NOT NULL, session_id op.platform_id NOT NULL, evidence_id op.platform_id NOT NULL,
+  direction text NOT NULL CHECK (direction IN ('in','out')),
+  recorded_at timestamptz NOT NULL, local_day date NOT NULL,
+  actor_id op.platform_id NOT NULL REFERENCES op.users(id), effect_id op.platform_id NOT NULL UNIQUE,
+  UNIQUE(business_id,person_id,id), UNIQUE(business_id,evidence_id), UNIQUE(business_id,session_id,direction),
+  FOREIGN KEY (business_id,person_id,session_id) REFERENCES op.attendance_sessions(business_id,person_id,id),
+  FOREIGN KEY (business_id,person_id,evidence_id) REFERENCES op.attendance_evidence(business_id,person_id,id),
+  FOREIGN KEY (business_id,actor_id,effect_id) REFERENCES op.directory_commands(business_id,actor_id,id)
+    DEFERRABLE INITIALLY DEFERRED
+);
+CREATE TABLE op.attendance_punch_corrections (
+  id op.platform_id PRIMARY KEY, business_id op.platform_id NOT NULL,
+  person_id op.platform_id NOT NULL, punch_id op.platform_id NOT NULL, revision int NOT NULL CHECK (revision>0),
+  corrected_at timestamptz NOT NULL, local_day date NOT NULL, reason text NOT NULL CHECK (char_length(reason) BETWEEN 1 AND 500),
+  actor_id op.platform_id NOT NULL REFERENCES op.users(id), effect_id op.platform_id NOT NULL UNIQUE,
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  UNIQUE (business_id,punch_id,revision),
+  FOREIGN KEY (business_id,person_id,punch_id) REFERENCES op.attendance_punches(business_id,person_id,id),
+  FOREIGN KEY (business_id,actor_id,effect_id) REFERENCES op.directory_commands(business_id,actor_id,id)
+    DEFERRABLE INITIALLY DEFERRED
+);
+ALTER TABLE op.attendance_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.attendance_sessions FORCE ROW LEVEL SECURITY;
+CREATE POLICY scoped_attendance_sessions ON op.attendance_sessions TO op_business_runtime
+  USING (business_id=nullif(current_setting('dailio.business_id',true),''))
+  WITH CHECK (business_id=nullif(current_setting('dailio.business_id',true),''));
+ALTER TABLE op.attendance_punches ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.attendance_punches FORCE ROW LEVEL SECURITY;
+CREATE POLICY scoped_attendance_punches ON op.attendance_punches TO op_business_runtime
+  USING (business_id=nullif(current_setting('dailio.business_id',true),''))
+  WITH CHECK (business_id=nullif(current_setting('dailio.business_id',true),'')
+    AND actor_id=nullif(current_setting('dailio.actor_id',true),''));
+ALTER TABLE op.attendance_punch_corrections ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.attendance_punch_corrections FORCE ROW LEVEL SECURITY;
+CREATE POLICY scoped_attendance_corrections ON op.attendance_punch_corrections TO op_business_runtime
+  USING (business_id=nullif(current_setting('dailio.business_id',true),''))
+  WITH CHECK (business_id=nullif(current_setting('dailio.business_id',true),'')
+    AND actor_id=nullif(current_setting('dailio.actor_id',true),''));
+GRANT SELECT,INSERT ON op.attendance_sessions,op.attendance_punches,op.attendance_punch_corrections TO op_business_runtime;
+GRANT UPDATE (closed_at,closed_local_day) ON op.attendance_sessions TO op_business_runtime;
+
+CREATE TABLE op.subscription_plans (
+  id op.platform_id PRIMARY KEY, business_id op.platform_id NOT NULL REFERENCES op.businesses(id),
+  created_by op.platform_id NOT NULL REFERENCES op.users(id), created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  UNIQUE(business_id,id)
+);
+CREATE TABLE op.subscription_plan_versions (
+  id op.platform_id PRIMARY KEY, business_id op.platform_id NOT NULL,
+  plan_id op.platform_id NOT NULL, revision int NOT NULL CHECK (revision>0),
+  label text NOT NULL CHECK (char_length(label) BETWEEN 1 AND 120),
+  currency text NOT NULL CHECK (currency='INR'), price_minor bigint NOT NULL CHECK (price_minor>=0),
+  duration_unit text NOT NULL CHECK (duration_unit IN ('day','month','year')),
+  duration_count int NOT NULL CHECK (duration_count BETWEEN 1 AND 3650),
+  authored_by op.platform_id NOT NULL REFERENCES op.users(id), effect_id op.platform_id NOT NULL UNIQUE,
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  UNIQUE(business_id,plan_id,revision), UNIQUE(business_id,plan_id,id),
+  FOREIGN KEY(business_id,plan_id) REFERENCES op.subscription_plans(business_id,id),
+  FOREIGN KEY(business_id,authored_by,effect_id) REFERENCES op.directory_commands(business_id,actor_id,id)
+    DEFERRABLE INITIALLY DEFERRED
+);
+CREATE TABLE op.subscriptions (
+  id op.platform_id PRIMARY KEY, business_id op.platform_id NOT NULL,
+  person_id op.platform_id NOT NULL, plan_id op.platform_id NOT NULL, plan_version_id op.platform_id NOT NULL,
+  state text NOT NULL DEFAULT 'draft' CHECK (state IN ('draft','upcoming','active','paused','completed','cancelled')),
+  starts_on date NOT NULL, terms_snapshot jsonb NOT NULL CHECK(jsonb_typeof(terms_snapshot)='object'),
+  created_by op.platform_id NOT NULL REFERENCES op.users(id), effect_id op.platform_id NOT NULL UNIQUE,
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp(), UNIQUE(business_id,id),
+  FOREIGN KEY(business_id,person_id) REFERENCES op.business_people(business_id,id),
+  FOREIGN KEY(business_id,plan_id,plan_version_id) REFERENCES op.subscription_plan_versions(business_id,plan_id,id),
+  FOREIGN KEY(business_id,created_by,effect_id) REFERENCES op.directory_commands(business_id,actor_id,id)
+    DEFERRABLE INITIALLY DEFERRED
+);
+ALTER TABLE op.subscription_plans ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.subscription_plans FORCE ROW LEVEL SECURITY;
+CREATE POLICY scoped_subscription_plans ON op.subscription_plans TO op_business_runtime
+  USING(business_id=nullif(current_setting('dailio.business_id',true),''))
+  WITH CHECK(business_id=nullif(current_setting('dailio.business_id',true),'')
+    AND created_by=nullif(current_setting('dailio.actor_id',true),''));
+ALTER TABLE op.subscription_plan_versions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.subscription_plan_versions FORCE ROW LEVEL SECURITY;
+CREATE POLICY scoped_subscription_versions ON op.subscription_plan_versions TO op_business_runtime
+  USING(business_id=nullif(current_setting('dailio.business_id',true),''))
+  WITH CHECK(business_id=nullif(current_setting('dailio.business_id',true),'')
+    AND authored_by=nullif(current_setting('dailio.actor_id',true),''));
+ALTER TABLE op.subscriptions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.subscriptions FORCE ROW LEVEL SECURITY;
+CREATE POLICY scoped_subscriptions ON op.subscriptions TO op_business_runtime
+  USING(business_id=nullif(current_setting('dailio.business_id',true),''))
+  WITH CHECK(business_id=nullif(current_setting('dailio.business_id',true),'')
+    AND created_by=nullif(current_setting('dailio.actor_id',true),''));
+GRANT SELECT,INSERT ON op.subscription_plans,op.subscription_plan_versions,op.subscriptions TO op_business_runtime;
 
 COMMIT;

@@ -1,7 +1,9 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:dailio_operator/blank_module_api.dart';
 import 'package:dailio_operator/blank_module_journey.dart';
+import 'package:dailio_operator/record_uploads.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -12,6 +14,18 @@ void main() {
       final called = <(String, Map<String, Object?>, String)>[];
       var activateAttempts = 0;
       var records = 0;
+      final uploadsCalled = <String>[];
+      final file = LocalAttachment(
+        'synthetic.pdf',
+        'application/pdf',
+        Uint8List.fromList([1, 2, 3]),
+      );
+      final uploads = RecordUploads(() => 'test-session', (path, bytes) async {
+        expect(bytes, file.bytes);
+        uploadsCalled.add(path);
+        return {'id': '15A', 'state': 'ready'};
+      });
+      addTearDown(uploads.dispose);
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -19,6 +33,8 @@ void main() {
               businessId: '2A',
               sessionId: 'test-session',
               businessName: 'Training cafe',
+              uploads: uploads,
+              pickAttachments: () async => [file],
               create: (business, draft, key) async {
                 expect(business, '2A');
                 expect(draft.label, 'Closing checks');
@@ -56,7 +72,13 @@ void main() {
                     if (called.where((entry) => entry.$1 == name).length == 1)
                       throw const SocketException('Synthetic timeout');
                     records++;
-                    return {'id': '14${records == 1 ? "A" : "B"}'};
+                    return {
+                      'id': '14${records == 1 ? "A" : "B"}',
+                      if (records == 1)
+                        'attachments': [
+                          {'id': '15A', 'state': 'pending'},
+                        ],
+                    };
                   default:
                     throw StateError('Unexpected command');
                 }
@@ -92,13 +114,21 @@ void main() {
       expect(find.text('Module active.'), findsOneWidget);
       expect(find.text('Synthetic note'), findsNothing);
       await tester.enterText(find.byType(TextField).first, 'First');
+      await tap('Choose attachments');
+      expect(find.text('synthetic.pdf'), findsOneWidget);
+      expect(uploadsCalled, isEmpty);
       await tap('Save record');
+      expect(uploadsCalled, isEmpty);
       expect(
         find.text('The outcome is unknown. Retry the same request.'),
         findsOneWidget,
       );
       await tap('Retry action');
       expect(find.text('Record 1 saved.'), findsOneWidget);
+      expect(
+        uploadsCalled.single,
+        '/v1/businesses/2A/records/14A/attachments/15A',
+      );
 
       await tester.enterText(find.byType(TextField).first, 'Second');
       await tester.tap(find.byType(DropdownButtonFormField<String>));
@@ -116,6 +146,9 @@ void main() {
           .toList();
       expect(creates[0].$3, creates[1].$3);
       expect(creates[0].$2, creates[1].$2);
+      expect((creates[0].$2['input'] as Map)['attachments'], [
+        file.declaration,
+      ]);
       expect(creates[2].$2, {
         'resourceId': '10A',
         'expectedVersion': 2,

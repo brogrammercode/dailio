@@ -3,8 +3,6 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'operator_session.dart';
 
-typedef OperatorSurface =
-    Widget Function(OperatorContext business, String session);
 typedef OperatorWorkspaceSurface =
     Widget Function(
       OperatorContext business,
@@ -18,10 +16,12 @@ class OperatorApp extends StatefulWidget {
     required this.gateway,
     this.builder,
     this.workspace,
+    this.onSessionClosed,
   });
   final OperatorGateway gateway;
-  final OperatorSurface? builder;
+  final OperatorWorkspaceSurface? builder;
   final OperatorWorkspaceSurface? workspace;
+  final ValueChanged<String?>? onSessionClosed;
 
   @override
   State<OperatorApp> createState() => _OperatorAppState();
@@ -44,6 +44,7 @@ class _OperatorAppState extends State<OperatorApp> {
       gateway: widget.gateway,
       builder: widget.builder,
       workspace: widget.workspace,
+      onSessionClosed: widget.onSessionClosed,
       language: (code) => setState(() => _locale = Locale(code)),
     ),
   );
@@ -55,11 +56,13 @@ class _OperatorShell extends StatefulWidget {
     required this.language,
     this.builder,
     this.workspace,
+    this.onSessionClosed,
   });
   final OperatorGateway gateway;
   final ValueChanged<String> language;
-  final OperatorSurface? builder;
+  final OperatorWorkspaceSurface? builder;
   final OperatorWorkspaceSurface? workspace;
+  final ValueChanged<String?>? onSessionClosed;
 
   @override
   State<_OperatorShell> createState() => _OperatorShellState();
@@ -199,13 +202,15 @@ class _OperatorShellState extends State<_OperatorShell>
     final epoch = ++_epoch;
     setState(() {
       _selected = business;
-      _confirmed = null;
+      if (!preserve) _confirmed = null;
       _loading = true;
       _error = null;
       _stale = false;
       _view = _View.business;
-      _unsavedDraft = false;
-      if (!preserve) _builder = false;
+      if (!preserve) {
+        _unsavedDraft = false;
+        _builder = false;
+      }
     });
     try {
       final context = await widget.gateway.context(business.id);
@@ -244,6 +249,7 @@ class _OperatorShellState extends State<_OperatorShell>
   }
 
   Future<void> _signOut() async {
+    widget.onSessionClosed?.call(widget.gateway.sessionId);
     final epoch = ++_epoch;
     setState(() {
       _clearContext();
@@ -293,6 +299,7 @@ class _OperatorShellState extends State<_OperatorShell>
       body: SafeArea(child: pageBody),
       bottomNavigationBar:
           isActive &&
+              !_loading &&
               selection.navigation.contains('builder') &&
               widget.builder != null
           ? NavigationBar(
@@ -323,33 +330,43 @@ class _OperatorShellState extends State<_OperatorShell>
     OperatorContext? business,
     String? session,
   ) {
-    if (_loading) return const Center(child: CircularProgressIndicator());
     if (active && business != null && session != null) {
       final epoch = _epoch;
       final content =
-          (_builder
-              ? widget.builder?.call(business, session)
-              : widget.workspace?.call(business, session, (changed) {
-                  if (_current(epoch)) _unsavedDraft = changed;
-                })) ??
+          (_builder ? widget.builder : widget.workspace)?.call(
+            business,
+            session,
+            (changed) {
+              if (_current(epoch)) _unsavedDraft = changed;
+            },
+          ) ??
           Center(child: Text(labels.text('workspace')));
       return KeyedSubtree(
         key: ValueKey((session, business.business.id, _builder)),
-        child: Column(
+        child: Stack(
           children: [
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(
-                onPressed: () => _leaveWorkspace(_choose),
-                child: Text(labels.text('switch')),
+            Offstage(
+              offstage: _loading,
+              child: Column(
+                children: [
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      onPressed: () => _leaveWorkspace(_choose),
+                      child: Text(labels.text('switch')),
+                    ),
+                  ),
+                  Expanded(child: content),
+                ],
               ),
             ),
-            Expanded(child: content),
+            if (_loading) const Center(child: CircularProgressIndicator()),
           ],
         ),
       );
     }
 
+    if (_loading) return const Center(child: CircularProgressIndicator());
     final selected = _selected;
     final firstPage = _view == _View.businesses;
     return ListView(

@@ -1,4 +1,6 @@
 import { moduleReadiness } from "./module-readiness.js";
+import { parseMediaDeclarations } from "../media/media-content.js";
+import { reserveSavedAttachments } from "../media/record-media.js";
 import { lockPublicationScopes } from "../platform/publication-locks.js";
 import {
   storeRelationshipLinks,
@@ -86,7 +88,11 @@ export const createCustomRecord: ProtectedCommand = {
   },
   parse(raw) {
     const input = objectInput(raw);
-    if (Object.keys(input).some((key) => key !== "values" && key !== "stageId"))
+    if (
+      Object.keys(input).some(
+        (key) => !["values", "stageId", "attachments"].includes(key),
+      )
+    )
       return rejectField();
     const values = Object.entries(objectInput(input.values));
     if (values.length > 32 || values.some(([key]) => !isPlatformId(key)))
@@ -101,6 +107,13 @@ export const createCustomRecord: ProtectedCommand = {
       ...(input.stageId === undefined
         ? {}
         : { stageId: String(input.stageId) }),
+      ...(input.attachments === undefined
+        ? {}
+        : {
+            attachments: parseMediaDeclarations(input.attachments).map(
+              (file) => ({ ...file }),
+            ),
+          }),
     };
   },
   async execute(tx, { resourceId, expectedVersion, input, effectId }) {
@@ -217,6 +230,15 @@ export const createCustomRecord: ProtectedCommand = {
     }
     return {
       id,
+      ...(input.attachments === undefined
+        ? {}
+        : {
+            attachments: await reserveSavedAttachments(
+              tx,
+              id,
+              parseMediaDeclarations(input.attachments),
+            ),
+          }),
       recordTypeId: resourceId,
       definitionVersion: active.revision,
       stageId,

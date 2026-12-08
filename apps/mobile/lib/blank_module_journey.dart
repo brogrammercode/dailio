@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'blank_module_api.dart';
 import 'blank_module_form.dart';
+import 'record_uploads.dart';
 
 class BlankModuleJourney extends StatelessWidget {
   const BlankModuleJourney({
@@ -11,6 +12,9 @@ class BlankModuleJourney extends StatelessWidget {
     required this.businessName,
     required this.create,
     required this.command,
+    this.uploads,
+    this.onDraftChanged,
+    this.pickAttachments = pickRecordAttachments,
   });
 
   final String businessId;
@@ -18,6 +22,9 @@ class BlankModuleJourney extends StatelessWidget {
   final String businessName;
   final BlankModuleCreate create;
   final ModuleCommand command;
+  final RecordUploads? uploads;
+  final ValueChanged<bool>? onDraftChanged;
+  final Future<List<LocalAttachment>> Function() pickAttachments;
 
   @override
   Widget build(BuildContext context) => _BusinessJourney(
@@ -27,6 +34,9 @@ class BlankModuleJourney extends StatelessWidget {
     businessName: businessName,
     create: create,
     command: command,
+    uploads: uploads,
+    onDraftChanged: onDraftChanged,
+    pickAttachments: pickAttachments,
   );
 }
 
@@ -38,6 +48,9 @@ class _BusinessJourney extends StatefulWidget {
     required this.businessName,
     required this.create,
     required this.command,
+    required this.uploads,
+    required this.onDraftChanged,
+    required this.pickAttachments,
   });
 
   final String businessId;
@@ -45,6 +58,9 @@ class _BusinessJourney extends StatefulWidget {
   final String businessName;
   final BlankModuleCreate create;
   final ModuleCommand command;
+  final RecordUploads? uploads;
+  final ValueChanged<bool>? onDraftChanged;
+  final Future<List<LocalAttachment>> Function() pickAttachments;
 
   @override
   State<_BusinessJourney> createState() => _BusinessJourneyState();
@@ -53,7 +69,7 @@ class _BusinessJourney extends StatefulWidget {
 enum _ModuleStep { draft, previewed, published, active }
 
 class _PendingCommand {
-  _PendingCommand(this.command, this.body, this.apply)
+  _PendingCommand(this.command, this.body, this.apply, this.onCommitted)
     : key = newModuleRequestKey();
 
   final String command;
@@ -61,6 +77,7 @@ class _PendingCommand {
   final String key;
   bool uncertain = false;
   final String Function(Map<String, Object?>) apply;
+  final void Function(Map<String, Object?>)? onCommitted;
 }
 
 class _BusinessJourneyState extends State<_BusinessJourney> {
@@ -74,6 +91,7 @@ class _BusinessJourneyState extends State<_BusinessJourney> {
   _PendingCommand? _pending;
   bool _saving = false;
   String? _status;
+  List<LocalAttachment> _files = [];
 
   @override
   void dispose() {
@@ -105,10 +123,11 @@ class _BusinessJourneyState extends State<_BusinessJourney> {
   void _start(
     String command,
     Map<String, Object?> body,
-    String Function(Map<String, Object?>) apply,
-  ) {
+    String Function(Map<String, Object?>) apply, {
+    void Function(Map<String, Object?>)? onCommitted,
+  }) {
     if (_pending != null || _saving) return;
-    _pending = _PendingCommand(command, body, apply);
+    _pending = _PendingCommand(command, body, apply, onCommitted);
     _send();
   }
 
@@ -126,6 +145,7 @@ class _BusinessJourneyState extends State<_BusinessJourney> {
         pending.body,
         pending.key,
       );
+      pending.onCommitted?.call(result);
       if (!mounted) return;
       setState(() {
         _status = pending.apply(result);
@@ -149,6 +169,8 @@ class _BusinessJourneyState extends State<_BusinessJourney> {
             'The server rejected the action. Review the values or prerequisites and retry.',
         };
       });
+      if (_pending == null && _files.isNotEmpty)
+        widget.onDraftChanged?.call(true);
     } on Exception {
       pending.uncertain = true;
       if (!mounted) return;
@@ -236,27 +258,70 @@ class _BusinessJourneyState extends State<_BusinessJourney> {
     return 'Module active.';
   });
 
-  void _saveRecord() => _start(
-    'custom-record.create@1',
-    _envelope({
-      'values': {
-        ..._values,
-        if (_relatedField != null && _relatedRecord != null)
-          _relatedField!: [_relatedRecord!],
+  Future<void> _pickFiles() async {
+    try {
+      final result = await widget.pickAttachments();
+      if (!mounted || result.isEmpty) return;
+      if (result.map((file) => file.digest).toSet().length != result.length)
+        throw const FormatException('Duplicate file');
+      setState(() {
+        _files = result;
+        _status = null;
+      });
+      widget.onDraftChanged?.call(true);
+    } on Exception {
+      if (mounted) setState(() => _status = mediaLabel(context, 'invalid'));
+    }
+  }
+
+  void _saveRecord() {
+    final files = List<LocalAttachment>.of(_files);
+    final uploads = widget.uploads;
+    final session = widget.sessionId;
+    final business = widget.businessId;
+    widget.onDraftChanged?.call(false);
+    _start(
+      'custom-record.create@1',
+      _envelope({
+        'values': {
+          ..._values,
+          if (_relatedField != null && _relatedRecord != null)
+            _relatedField!: [_relatedRecord!],
+        },
+        if (files.isNotEmpty)
+          'attachments': files.map((file) => file.declaration).toList(),
+      }, subject: _module!.recordTypeId),
+      (result) {
+        final id = result['id'];
+        if (id is! String) throw const FormatException('Invalid record.');
+        _records.add(id);
+        _files = [];
+        _relatedRecord = null;
+        for (final input in _text.values) {
+          input.clear();
+        }
+        _values.clear();
+        return 'Record ${_records.length} saved.';
       },
-    }, subject: _module!.recordTypeId),
-    (result) {
-      final id = result['id'];
-      if (id is! String) throw const FormatException('Invalid record.');
-      _records.add(id);
-      _relatedRecord = null;
-      for (final input in _text.values) {
-        input.clear();
-      }
-      _values.clear();
-      return 'Record ${_records.length} saved.';
-    },
-  );
+      onCommitted: files.isEmpty
+          ? null
+          : (result) {
+              if (result case {
+                'id': final String record,
+                'attachments': final List items,
+              }) {
+                final ids = items
+                    .whereType<Map>()
+                    .map((item) => item['id'])
+                    .whereType<String>()
+                    .toList();
+                uploads?.begin(session, business, record, ids, files);
+              } else {
+                throw const FormatException('Invalid attachment receipt');
+              }
+            },
+    );
+  }
 
   Widget _input(CreatedField field, bool editable) {
     if (field.kind == FieldKind.boolean)
@@ -343,6 +408,18 @@ class _BusinessJourneyState extends State<_BusinessJourney> {
           ),
         if (_status case final status?)
           Semantics(liveRegion: true, child: Text(status)),
+        if (_step == _ModuleStep.active && widget.uploads != null) ...[
+          TextButton(
+            onPressed: ready ? _pickFiles : null,
+            child: Text(mediaLabel(context, 'pick')),
+          ),
+          for (final file in _files) Text(file.name),
+          ScopedUploadPanel(
+            uploads: widget.uploads!,
+            session: widget.sessionId,
+            business: widget.businessId,
+          ),
+        ],
         FilledButton(
           onPressed: _saving
               ? null

@@ -1,4 +1,5 @@
 import { workflowTaskRace } from "./native-workflow-task-race.mjs";
+import { attendancePunchRace } from "./native-attendance-race.mjs";
 import { workflowWaitRace } from "./native-workflow-wait-race.mjs";
 import { publicationRace } from "./native-publication-race.mjs";
 import assert from "node:assert/strict";
@@ -310,6 +311,7 @@ try {
   await publicationRace(admin, one, two, unrelated, waitForLock);
   await workflowTaskRace(admin, one, two, barrierPool, waitForLock);
   await workflowWaitRace(admin, one, two, waitForLock);
+  await attendancePunchRace(admin, one, two, barrierPool, waitForLock);
 
   await closePools();
   await stop();

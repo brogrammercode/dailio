@@ -7,6 +7,7 @@ import 'blank_module_journey.dart';
 import 'operator_session.dart';
 import 'operator_shell.dart';
 import 'operator_workspace.dart';
+import 'record_uploads.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -41,21 +42,39 @@ void main() {
       }
     },
   );
+  final uploads = RecordUploads(
+    () => backend.sessionId,
+    backend.uploadAttachment,
+  );
   runApp(
     OperatorApp(
       gateway: backend,
-      workspace: (context, session, onDraftChanged) => OperatorWorkspace(
-        context: context,
-        read: backend.get,
-        command: backend.command,
-        onDraftChanged: onDraftChanged,
+      onSessionClosed: uploads.forget,
+      workspace: (context, session, onDraftChanged) => Column(
+        children: [
+          ScopedUploadPanel(
+            uploads: uploads,
+            session: session,
+            business: context.business.id,
+          ),
+          Expanded(
+            child: OperatorWorkspace(
+              context: context,
+              read: backend.get,
+              command: backend.command,
+              onDraftChanged: onDraftChanged,
+            ),
+          ),
+        ],
       ),
-      builder: (context, session) => BlankModuleJourney(
+      builder: (context, session, onDraftChanged) => BlankModuleJourney(
         businessId: context.business.id,
         sessionId: session,
         businessName: context.business.name,
         create: builder.create,
         command: builder.command,
+        uploads: uploads,
+        onDraftChanged: onDraftChanged,
       ),
     ),
   );

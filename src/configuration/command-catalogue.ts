@@ -1,5 +1,11 @@
 import { saveRecordDraft } from "./operator-workspace.js";
 import { releaseCustomerForm } from "./customer-forms.js";
+import { publishAttendancePolicy } from "../attendance/attendance-policy.js";
+import {
+  createSubscriptionPlan,
+  reviseSubscriptionPlan,
+  draftSubscription,
+} from "../subscriptions/plans.js";
 import { retryWorkflowJob } from "../workflow/run-recovery.js";
 import { workflowTaskCommands } from "../workflow/tasks.js";
 import { saveWorkflowDraft } from "../workflow/workflow-draft.js";
@@ -33,6 +39,10 @@ export const configurationCommands = [
   retryWorkflowJob,
   saveRecordDraft,
   releaseCustomerForm,
+  publishAttendancePolicy,
+  createSubscriptionPlan,
+  reviseSubscriptionPlan,
+  draftSubscription,
 ];
 
 export function configurationCommandCatalogue(workflows: WorkflowCatalogue) {

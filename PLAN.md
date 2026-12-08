@@ -5,8 +5,8 @@
 - **Branch** `OP` in the separate `gym-OP` worktree.
 - **Existing application** `main` at `0786222`, pushed before the clean branch.
 - **Clean baseline** `b8d3309`, with only `ARCHITECTURE.md` inherited.
-- **Current checkpoint** P3-22 verified. Verified the synthetic Phase 3 exit. Real Chromium desktop and phone-viewport sessions reached the loopback Nest API with scoped PostgreSQL fixtures. The representative created a blank module, edited and previewed the configured module, published it, and released selected fields. The customer submitted through the permanent QR, and a foreign Business account received no form. All 57 backend, six Chromium, seven Flutter host and two Android emulator tests passed. Native PostgreSQL verified allocator restart and contention, final-owner protection, worker fencing, publication races, task claims and workflow wait ordering. Type checking, formatting and dependency audits passed. Live Google sign-in, physical-camera scanning and iOS remain unverified. The broader visual workflow editor and workflow publication remain open product work. No OP schema draft was executed.
-- **Next task** P4-01 implement the private file lifecycle. Start with authorized post-Save upload and inspection states, then verify failed upload, forbidden download, idempotent attachment and Business switching during retry.
+- **Current checkpoint** P4-05 verified. Verified scoped immutable plan revisions and exact INR minor units. Draft assignments pin a same-Business plan version and copy its terms. Concurrent edits produced one revision, stale assignments were rejected and retries preserved the original draft and price. The private file and attendance milestones also passed final regression. All 63 backend, six Chromium, eight Flutter host and two Android emulator tests passed, along with builds, formatting, type checks, dependency audit and native PostgreSQL races. Live Cloudinary delivery, approved document inspection and native attendance capture remain open. No OP schema was executed.
+- **Next task** P4-06 implement the subscription lifecycle through protected draft, activate, pause, resume, complete and cancel operations. Verify concurrent transitions and publication blockers for activated nonterminal subscriptions.
 - **Authority** [Target architecture](ARCHITECTURE.md), sections 13–15. Legacy `CONTEXT.md` is preserved on `main`.
 - **Current limit** No legacy data migration, OP schema execution, live credentials, provisioning or deployment. Local verification used disposable in-memory and loopback PostgreSQL fixtures.
 
@@ -752,45 +752,45 @@ Deliver a publishable configured module and a secure customer QR journey.
 
 Connect attendance, subscriptions, finance, delivery and data tools.
 
-### 🔹 P4-01 · Build private file lifecycle
+### ✅ P4-01 · Build private file lifecycle
 
-- [ ] 🛠️ Post-Save upload, private inspection and idempotent association.
+- [x] 🛠️ Post-Save upload, private inspection and idempotent association.
 - 🔗 **Order** Prior phase exit and applicable architecture gate.
 - 🧪 **Verify** Exercise failed upload, forbidden download and switching Business during retry.
 - 📎 **Evidence** AC-10 and AC-15.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Private file metadata is reserved in the record Save transaction. Flutter keeps selection local, starts parallel uploads after the saved receipt and retains failed jobs under the original session, Business and record across switching. The binary API rechecks scoped permissions and exact digest/length, keeps originals private, creates WebP at quality 60 and exposes only ready content. Loopback tests passed provider interruption, replay, staged quarantine, inspection, rejected content and forbidden downloads. Eight Flutter tests passed including Save timing and scoped retry. Cloudinary transport was verified with synthetic responses. Live authenticated delivery and launch document-scanner certification remain open under DEP-05/07 and QF-046/063.
 
-### 🔹 P4-02 · Build attendance policy resolution
+### ✅ P4-02 · Build attendance policy resolution
 
-- [ ] 🛠️ Business default, prioritized role rules and per-person overrides.
+- [x] 🛠️ Business default, prioritized role rules and per-person overrides.
 - 🔗 **Order** After the relevant outputs of P4-01 are available.
 - 🧪 **Verify** Test ALL/ANY, ambiguous priorities, timezone and session policy snapshot.
 - 📎 **Evidence** AC-01.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Implemented append-only attendance policy publication with explicit Business, role and person bindings, scoped replay, and optimistic revisions. The read entry resolves person override, highest active direct/team role, then Business default. Tests verified mandatory ALL and ANY alternatives, rejected ties introduced at publication and by changed assignments, denied foreign IDs and unauthorized staff, and proved that a retained snapshot keeps its policy and timezone after settings change. Biometric methods remain deferred. Session persistence uses this snapshot in P4-04.
 
-### 🔹 P4-03 · Build attendance evidence
+### ✅ P4-03 · Build attendance evidence
 
-- [ ] 🛠️ Nonbiometric QR, location and approved selfie validation.
+- [x] 🛠️ Nonbiometric QR, location and approved selfie validation.
 - 🔗 **Order** After the relevant outputs of P4-02 are available.
 - 🧪 **Verify** Reject stale and out-of-scope evidence, and preserve originals.
 - 📎 **Evidence** AC-01 and AC-15.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Added protected evidence capture and original-session uploads. The server checks the scoped QR as navigation context, timestamps/geofence/accuracy for location, and exact upload digest and supported image content for nonbiometric selfies. Originals and WebP previews remain private. Loopback tests denied foreign permissions, wrong QR, old and inaccurate location, claimed outcomes, changed bytes and expired evidence. Replays retained one capture and one verification audit. Live device capture and approved provider delivery remain unverified.
 
-### 🔹 P4-04 · Build attendance punches
+### ✅ P4-04 · Build attendance punches
 
-- [ ] 🛠️ Server timestamps and one open session with locked idempotent commands.
+- [x] 🛠️ Server timestamps and one open session with locked idempotent commands.
 - 🔗 **Order** After the relevant outputs of P4-03 are available.
 - 🧪 **Verify** Race duplicate punches, shift across midnight and verify correction audit.
 - 📎 **Evidence** AC-01 and AC-06.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Protected punch commands store server timestamps, enforce one open Business-person session and retain the original policy and timezone for clock-out. Corrections append a reasoned version to immutable original punches. Loopback tests verified same-key replay, stale and foreign attempts, overnight local days, policy changes mid-session and correction history. Independent native PostgreSQL sessions shared one clock-in receipt and committed one of two competing clock-outs. Mobile attendance capture and live adoption remain unverified.
 
-### 🔹 P4-05 · Build subscription plans
+### ✅ P4-05 · Build subscription plans
 
-- [ ] 🛠️ Versioned terms and integer price validation.
+- [x] 🛠️ Versioned terms and integer price validation.
 - 🔗 **Order** After the relevant outputs of P4-04 are available.
 - 🧪 **Verify** Edit a plan and prove prior assignments retain snapshots.
 - 📎 **Evidence** AC-01.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Verified scoped immutable plan revisions and exact INR minor units. Draft assignments pin a same-Business plan version and copy its terms. Concurrent edits produced one revision, stale assignments were rejected and retries preserved the original draft and price. The private file and attendance milestones also passed final regression. All 63 backend, six Chromium, eight Flutter host and two Android emulator tests passed, along with builds, formatting, type checks, dependency audit and native PostgreSQL races. Live Cloudinary delivery, approved document inspection and native attendance capture remain open. No OP schema was executed.
 
 ### 🔹 P4-06 · Build subscription lifecycle
 
@@ -1219,3 +1219,9 @@ Keep later work behind the owner's current scope.
 - 2026-12-08 · P3-21 · Published customer form releases declare customer-visible fields for an exact Business, QR purpose, record type and active definition revision. The selected fields and current versions drive the React form; submissions independently recheck linked customer access, the publication and readiness. Flutter inbox actions now include explicit input schemas. Loopback and Chromium tests passed absent release, hidden fields, direct foreign requests, stale and refreshed actions, and stable-key replay with one audited record and outbox effect. Flutter analysis and all seven host tests passed. Live release and provider behavior remain later gates.
 - 2026-12-08 · P3-22 · The browser-to-Nest blank-module and customer QR journey passed on disposable scoped PostgreSQL data. All 57 backend tests, the native PostgreSQL race and restart harness, and all seven Flutter host tests passed. The Android and final Chromium regressions are running. Live Google identity, a physical-camera scan, iOS and broader workflow authoring/publication remain open.
 - 2026-12-08 · P3-22 · Verified the synthetic Phase 3 exit. Real Chromium desktop and phone-viewport sessions reached the loopback Nest API with scoped PostgreSQL fixtures. The representative created a blank module, edited and previewed the configured module, published it, and released selected fields. The customer submitted through the permanent QR, and a foreign Business account received no form. All 57 backend, six Chromium, seven Flutter host and two Android emulator tests passed. Native PostgreSQL verified allocator restart and contention, final-owner protection, worker fencing, publication races, task claims and workflow wait ordering. Type checking, formatting and dependency audits passed. Live Google sign-in, physical-camera scanning and iOS remain unverified. The broader visual workflow editor and workflow publication remain open product work. No OP schema draft was executed.
+- 2026-12-08 · P4-01 · Private file metadata is reserved in the record Save transaction. Flutter keeps selection local, starts parallel uploads after the saved receipt and retains failed jobs under the original session, Business and record across switching. The binary API rechecks scoped permissions and exact digest/length, keeps originals private, creates WebP at quality 60 and exposes only ready content. Loopback tests passed provider interruption, replay, staged quarantine, inspection, rejected content and forbidden downloads. Eight Flutter tests passed including Save timing and scoped retry. Cloudinary transport was verified with synthetic responses. Live authenticated delivery and launch document-scanner certification remain open under DEP-05/07 and QF-046/063.
+- 2026-12-08 · P4-02 · Implemented append-only attendance policy publication with explicit Business, role and person bindings, scoped replay, and optimistic revisions. The read entry resolves person override, highest active direct/team role, then Business default. Tests verified mandatory ALL and ANY alternatives, rejected ties introduced at publication and by changed assignments, denied foreign IDs and unauthorized staff, and proved that a retained snapshot keeps its policy and timezone after settings change. Biometric methods remain deferred. Session persistence uses this snapshot in P4-04.
+- 2026-12-08 · P4-03 · Added protected evidence capture and original-session uploads. The server checks the scoped QR as navigation context, timestamps/geofence/accuracy for location, and exact upload digest and supported image content for nonbiometric selfies. Originals and WebP previews remain private. Loopback tests denied foreign permissions, wrong QR, old and inaccurate location, claimed outcomes, changed bytes and expired evidence. Replays retained one capture and one verification audit. Live device capture and approved provider delivery remain unverified.
+- 2026-12-08 · P4-04 · Protected punch commands store server timestamps, enforce one open Business-person session and retain the original policy and timezone for clock-out. Corrections append a reasoned version to immutable original punches. Loopback tests verified same-key replay, stale and foreign attempts, overnight local days, policy changes mid-session and correction history. Independent native PostgreSQL sessions shared one clock-in receipt and committed one of two competing clock-outs. Mobile attendance capture and live adoption remain unverified.
+- 2026-12-08 · P4-05 · Added scoped immutable subscription plan revisions and exact INR minor-unit validation. Draft assignments pin a same-Business plan version and store its terms without activating billing. Loopback tests rejected fractions, unsafe wire numbers, foreign IDs, invalid local dates and stale revisions. Concurrent plan edits produced one revision, good replays reused the original draft, and old drafts retained their exact price and duration after the plan changed. Lifecycle transitions and publication blockers remain P4-06. Final full-suite and Android regressions are running.
+- 2026-12-08 · P4-05 · Verified scoped immutable plan revisions and exact INR minor units. Draft assignments pin a same-Business plan version and copy its terms. Concurrent edits produced one revision, stale assignments were rejected and retries preserved the original draft and price. The private file and attendance milestones also passed final regression. All 63 backend, six Chromium, eight Flutter host and two Android emulator tests passed, along with builds, formatting, type checks, dependency audit and native PostgreSQL races. Live Cloudinary delivery, approved document inspection and native attendance capture remain open. No OP schema was executed.

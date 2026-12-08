@@ -25,6 +25,16 @@ export type DirectoryEvent =
   | "representative_renewed"
   | "customer_form_released"
   | "customer_form_submitted"
+  | "media_attached"
+  | "media_rejected"
+  | "attendance_policy_published"
+  | "attendance_evidence_captured"
+  | "attendance_selfie_verified"
+  | "attendance_clocked_in"
+  | "attendance_clocked_out"
+  | "attendance_punch_corrected"
+  | "subscription_plan_version_created"
+  | "subscription_drafted"
   | "representative_revoked";
 
 export async function auditDirectory(

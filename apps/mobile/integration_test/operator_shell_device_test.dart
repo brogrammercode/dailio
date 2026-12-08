@@ -79,7 +79,7 @@ void main() {
       await tester.pumpWidget(
         OperatorApp(
           gateway: api,
-          builder: (context, session) =>
+          builder: (context, session, _) =>
               Text('Draft only for ${context.business.id}'),
           workspace: (context, session, dirty) => TextButton(
             onPressed: () => dirty(true),
