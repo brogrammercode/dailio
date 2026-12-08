@@ -1,4 +1,4 @@
-﻿{
+{
   "name": "dailio-op",
   "private": true,
   "version": "0.1.0",
@@ -10,8 +10,9 @@
     "start": "node dist/api/main.js",
     "type-check": "tsc -p tsconfig.json --noEmit",
     "test": "npm run build && node --test --test-concurrency=4 \"dist/**/*.test.js\"",
-    "format:check": "prettier --check src package.json tsconfig.json",
-    "format": "prettier --write src package.json tsconfig.json"
+    "test:native": "npm run build && node scripts/test-native-races.mjs",
+    "format:check": "prettier --check src scripts/*.mjs package.json tsconfig.json",
+    "format": "prettier --write src scripts/*.mjs package.json tsconfig.json"
   },
   "dependencies": {
     "@nestjs/common": "12.6.3",

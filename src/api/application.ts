@@ -7,16 +7,24 @@ import {
   IdentityHttpModule,
   type IdentityHttpOptions,
 } from "../identity/identity-http.js";
+import {
+  ProtectedCommandHttpModule,
+  type ProtectedCommandHttpOptions,
+} from "./protected-command-http.js";
 import { AppModule } from "./app.module.js";
 import { HttpErrorFilter } from "./http-error.filter.js";
 
 export async function createApplication(
   identity?: IdentityHttpOptions,
+  commands?: ProtectedCommandHttpOptions,
 ): Promise<NestNodeApplication> {
   const app = await NestFactory.create<NestNodeApplication>(
     {
       module: AppModule,
-      imports: identity ? [IdentityHttpModule.register(identity)] : [],
+      imports: [
+        ...(identity ? [IdentityHttpModule.register(identity)] : []),
+        ...(commands ? [ProtectedCommandHttpModule.register(commands)] : []),
+      ],
     },
     new NodeAdapter(),
     {

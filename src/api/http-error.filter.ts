@@ -8,6 +8,8 @@ import {
 import { HttpAdapterHost } from "@nestjs/core";
 import type { ServerResponse } from "node:http";
 
+import { CommandFailure } from "../platform/protected-commands.js";
+
 const codes: Readonly<Record<number, string>> = {
   400: "INVALID_REQUEST",
   401: "AUTHENTICATION_REQUIRED",
@@ -34,9 +36,17 @@ export class HttpErrorFilter implements ExceptionFilter {
       return;
     }
 
-    const status = error instanceof HttpException ? error.getStatus() : 500;
+    const status =
+      error instanceof CommandFailure
+        ? error.status
+        : error instanceof HttpException
+          ? error.getStatus()
+          : 500;
     const code =
-      codes[status] ?? (status >= 500 ? "INTERNAL_ERROR" : "REQUEST_FAILED");
+      error instanceof CommandFailure
+        ? error.code
+        : (codes[status] ??
+          (status >= 500 ? "INTERNAL_ERROR" : "REQUEST_FAILED"));
     const correlationId = randomUUID();
     this.adapters.httpAdapter.setHeader(response, "Cache-Control", "no-store");
     this.adapters.httpAdapter.setHeader(

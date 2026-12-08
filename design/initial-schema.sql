@@ -612,4 +612,62 @@ GRANT SELECT ON op.workflow_runs, op.workflow_jobs, op.workflow_run_steps TO op_
 GRANT INSERT (id,business_id,run_id,occurrence_key,due_at) ON op.workflow_jobs TO op_business_runtime;
 GRANT UPDATE (status,attempt,lease_until,claimed_by,last_completed_step_id) ON op.workflow_jobs TO op_worker_runtime;
 
+CREATE TABLE op.workflow_definition_versions (
+  id op.platform_id PRIMARY KEY,
+  business_id op.platform_id NOT NULL REFERENCES op.businesses(id),
+  published_at timestamptz,
+  superseded_at timestamptz,
+  UNIQUE (business_id,id)
+);
+CREATE TABLE op.workflow_definition_steps (
+  id op.platform_id PRIMARY KEY,
+  business_id op.platform_id NOT NULL,
+  version_id op.platform_id NOT NULL,
+  step_key text NOT NULL,
+  parent_step_key text CHECK (parent_step_key <> step_key),
+  command_id text NOT NULL,
+  field_names text[] NOT NULL DEFAULT '{}',
+  FOREIGN KEY (business_id,version_id) REFERENCES op.workflow_definition_versions(business_id,id),
+  UNIQUE (business_id,version_id,step_key),
+  FOREIGN KEY (business_id,version_id,parent_step_key) REFERENCES op.workflow_definition_steps(business_id,version_id,step_key)
+);
+ALTER TABLE op.workflow_runs
+  ADD COLUMN workflow_version_id op.platform_id NOT NULL,
+  ADD COLUMN starting_user_id op.platform_id NOT NULL REFERENCES op.users(id),
+  ADD COLUMN start_key_digest text NOT NULL CHECK (start_key_digest ~ '^[0-9a-f]{64}$'),
+  ADD COLUMN start_input_digest text NOT NULL CHECK (start_input_digest ~ '^[0-9a-f]{64}$'),
+  ADD COLUMN finished_at timestamptz,
+  ADD FOREIGN KEY (business_id,workflow_version_id) REFERENCES op.workflow_definition_versions(business_id,id),
+  ADD UNIQUE (business_id,starting_user_id,start_key_digest);
+ALTER TABLE op.workflow_run_steps
+  ADD COLUMN step_key text NOT NULL,
+  ADD COLUMN parent_step_key text CHECK (parent_step_key <> step_key),
+  ADD COLUMN command_id text NOT NULL,
+  ADD COLUMN resource_id op.platform_id NOT NULL,
+  ADD COLUMN field_names text[] NOT NULL DEFAULT '{}',
+  ADD COLUMN actor_basis jsonb NOT NULL,
+  ADD COLUMN permission text NOT NULL,
+  ADD COLUMN resource_kind text NOT NULL,
+  ADD COLUMN policy_version_id op.platform_id,
+  ADD UNIQUE (business_id,run_id,step_key),
+  ADD FOREIGN KEY (business_id,run_id,parent_step_key) REFERENCES op.workflow_run_steps(business_id,run_id,step_key)
+    DEFERRABLE INITIALLY DEFERRED,
+  ADD FOREIGN KEY (business_id,policy_version_id) REFERENCES op.authorization_versions(business_id,id);
+
+ALTER TABLE op.workflow_definition_versions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.workflow_definition_versions FORCE ROW LEVEL SECURITY;
+CREATE POLICY workflow_definition_versions_scope ON op.workflow_definition_versions FOR SELECT TO op_business_runtime
+  USING (business_id = nullif(current_setting('dailio.business_id', true), ''));
+
+ALTER TABLE op.workflow_definition_steps ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.workflow_definition_steps FORCE ROW LEVEL SECURITY;
+CREATE POLICY workflow_definition_steps_scope ON op.workflow_definition_steps FOR SELECT TO op_business_runtime
+  USING (business_id = nullif(current_setting('dailio.business_id', true), ''));
+GRANT SELECT ON op.workflow_definition_versions, op.workflow_definition_steps TO op_business_runtime;
+GRANT INSERT (id,business_id,workflow_version_id,starting_user_id,start_key_digest,start_input_digest)
+  ON op.workflow_runs TO op_business_runtime;
+GRANT INSERT (id,business_id,run_id,step_key,parent_step_key,command_id,resource_id,field_names,actor_basis,policy_version_id,permission,resource_kind)
+  ON op.workflow_run_steps TO op_business_runtime;
+GRANT UPDATE (completed_at) ON op.workflow_run_steps TO op_worker_runtime;
+
 COMMIT;

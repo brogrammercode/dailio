@@ -1,0 +1,288 @@
+﻿import {
+  BusinessAuthorityResolver,
+  type AuthorizedRecordFacts,
+  type BusinessOperation,
+  type ReadOnlyQueries,
+  type VerifiedBusinessPrincipal,
+} from "../business/business-authority-resolver.js";
+import {
+  DirectoryAlreadyProcessed,
+  DirectoryConflict,
+  directoryDigest,
+  recordBusinessCommand,
+} from "../business/directory-command.js";
+import type { WorkflowAuthority } from "../workflow/workflow-authority.js";
+import type { BusinessAuthority } from "./business-access.js";
+import {
+  withVerifiedBusinessContext,
+  type BusinessTransaction,
+} from "./business-transaction.js";
+import { isPlatformId } from "./platform-id.js";
+import type { PostgresPool } from "./postgres-transaction.js";
+
+type JsonValue =
+  | null
+  | boolean
+  | number
+  | string
+  | readonly JsonValue[]
+  | { readonly [name: string]: JsonValue };
+export type CommandInput = { readonly [name: string]: JsonValue };
+
+export class CommandFailure extends Error {
+  constructor(
+    readonly status: 400 | 403 | 409 | 412 | 422,
+    readonly code: string,
+  ) {
+    super(code);
+  }
+}
+
+interface VersionedRecordFacts extends AuthorizedRecordFacts {
+  readonly version: number;
+}
+
+export interface ProtectedCommand extends BusinessOperation {
+  readonly id: string;
+  parse(raw: unknown): CommandInput;
+  loadRecord?: (
+    sql: ReadOnlyQueries,
+    businessId: string,
+    resourceId: string,
+  ) => Promise<VersionedRecordFacts | undefined>;
+  execute(
+    tx: BusinessTransaction,
+    context: {
+      readonly effectId: string;
+      readonly resourceId?: string;
+      readonly expectedVersion?: number;
+      readonly actingUserId: string;
+      readonly input: CommandInput;
+    },
+  ): Promise<object>;
+}
+
+interface CommandEnvelope {
+  readonly resourceId?: string;
+  readonly expectedVersion?: number;
+  readonly input: CommandInput;
+}
+
+export class ProtectedCommands {
+  private readonly commands: ReadonlyMap<string, ProtectedCommand>;
+  constructor(
+    private readonly pool: PostgresPool,
+    commands: readonly ProtectedCommand[],
+    private readonly resolver = new BusinessAuthorityResolver(pool),
+  ) {
+    const registered = new Map<string, ProtectedCommand>();
+    for (const command of commands) {
+      if (
+        !/^[a-z][a-z0-9.-]{1,79}@[1-9][0-9]*$/.test(command.id) ||
+        registered.has(command.id) ||
+        command.requiresRecord !== Boolean(command.loadRecord)
+      )
+        throw new Error("Invalid protected command catalogue");
+      registered.set(command.id, command);
+    }
+    this.commands = registered;
+  }
+
+  async dispatch(
+    principal: VerifiedBusinessPrincipal,
+    businessId: unknown,
+    commandId: string,
+    key: unknown,
+    body: unknown,
+  ): Promise<object> {
+    if (
+      principal.active !== true ||
+      !isPlatformId(principal.userId) ||
+      !isPlatformId(businessId) ||
+      principal.caller === "workflow"
+    ) {
+      throw new CommandFailure(403, "FORBIDDEN");
+    }
+    const command = this.forCaller(commandId, principal.caller);
+    if (typeof key !== "string" || !/^[A-Za-z0-9_-]{16,128}$/.test(key))
+      throw new CommandFailure(400, "INVALID_REQUEST");
+    const request = commandEnvelope(command, body);
+    const fields = Object.keys(request.input).sort();
+    return withVerifiedBusinessContext(
+      this.pool,
+      { businessId, actorId: principal.userId, caller: principal.caller },
+      async (tx) => {
+        await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [
+          "op:directory:" + businessId,
+        ]);
+        let record: VersionedRecordFacts | undefined;
+        const read = command.loadRecord;
+        const load =
+          read === undefined
+            ? undefined
+            : async (sql: ReadOnlyQueries, scope: string, id: string) => {
+                record ??= await read(sql, scope, id);
+                return record;
+              };
+        for (const field of request.resourceId && fields.length
+          ? fields
+          : [undefined]) {
+          const decision = await this.resolver.evaluateScoped(
+            tx,
+            principal,
+            businessId,
+            command,
+            {
+              ...(request.resourceId ? { resourceId: request.resourceId } : {}),
+              ...(field === undefined ? {} : { field }),
+            },
+            load,
+          );
+          if (!decision.allowed) throw new CommandFailure(403, "FORBIDDEN");
+        }
+
+        try {
+          return await recordBusinessCommand(
+            tx,
+            command.id,
+            directoryDigest(key),
+            directoryDigest(
+              canonical({
+                input: request.input,
+                resourceId: request.resourceId ?? null,
+                expectedVersion: request.expectedVersion ?? null,
+              }),
+            ),
+            async (effectId) => {
+              if (
+                request.resourceId &&
+                record?.version !== request.expectedVersion
+              )
+                throw new CommandFailure(412, "VERSION_CONFLICT");
+              return command.execute(tx, {
+                ...request,
+                effectId,
+                actingUserId: principal.userId,
+              });
+            },
+          );
+        } catch (error) {
+          if (error instanceof DirectoryConflict)
+            throw new CommandFailure(409, "IDEMPOTENCY_CONFLICT");
+          if (error instanceof DirectoryAlreadyProcessed)
+            throw new CommandFailure(409, "ALREADY_PROCESSED");
+          throw error;
+        }
+      },
+    );
+  }
+
+  async dispatchWorkflow(
+    authority: WorkflowAuthority,
+    worker: BusinessAuthority,
+    businessId: unknown,
+    claim: { id: string; attempt: string },
+    stepKey: string,
+    commandId: string,
+    body: unknown,
+  ) {
+    const command = this.forCaller(commandId, "workflow");
+    const request = commandEnvelope(command, body);
+    if (!request.resourceId || !command.loadRecord)
+      throw new CommandFailure(403, "FORBIDDEN");
+    const resourceId = request.resourceId;
+    const read = command.loadRecord;
+    return authority.continueStep(
+      worker,
+      businessId,
+      claim,
+      {
+        stepKey,
+        commandId,
+        resourceId,
+        fields: Object.keys(request.input),
+      },
+      async (tx, scope) => {
+        const record = await read(tx, tx.businessId, resourceId);
+        if (
+          record?.businessId !== tx.businessId ||
+          record.resourceId !== resourceId
+        )
+          throw new CommandFailure(403, "FORBIDDEN");
+        if (record.version !== request.expectedVersion)
+          throw new CommandFailure(412, "VERSION_CONFLICT");
+        await command.execute(tx, {
+          ...request,
+          effectId: scope.effectId,
+          actingUserId: scope.startingUserId,
+        });
+      },
+    );
+  }
+
+  private forCaller(
+    id: string,
+    caller: BusinessOperation["allowedCallers"][number],
+  ): ProtectedCommand {
+    const command = this.commands.get(id);
+    if (!command?.allowedCallers.includes(caller))
+      throw new CommandFailure(403, "FORBIDDEN");
+    return command;
+  }
+}
+
+function commandEnvelope(
+  command: ProtectedCommand,
+  body: unknown,
+): CommandEnvelope {
+  const value = objectInput(body);
+  if (
+    Object.keys(value).some(
+      (key) =>
+        key !== "resourceId" && key !== "expectedVersion" && key !== "input",
+    )
+  ) {
+    throw new CommandFailure(400, "INVALID_REQUEST");
+  }
+  const input = command.parse(value.input);
+  if (!command.requiresRecord) {
+    if (
+      Object.hasOwn(value, "resourceId") ||
+      Object.hasOwn(value, "expectedVersion")
+    )
+      throw new CommandFailure(400, "INVALID_REQUEST");
+    return { input };
+  }
+  if (
+    !isPlatformId(value.resourceId) ||
+    typeof value.expectedVersion !== "number" ||
+    !Number.isSafeInteger(value.expectedVersion) ||
+    value.expectedVersion < 1
+  )
+    throw new CommandFailure(422, "VALIDATION_FAILED");
+  return {
+    input,
+    resourceId: value.resourceId,
+    expectedVersion: value.expectedVersion,
+  };
+}
+
+export function objectInput(input: unknown): Record<string, unknown> {
+  if (!input || typeof input !== "object" || Array.isArray(input))
+    throw new CommandFailure(422, "VALIDATION_FAILED");
+  return input as Record<string, unknown>;
+}
+
+function canonical(value: JsonValue): string {
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) return "[" + value.map(canonical).join(",") + "]";
+  const record = value as CommandInput;
+  return (
+    "{" +
+    Object.keys(record)
+      .sort()
+      .map((key) => JSON.stringify(key) + ":" + canonical(record[key]!))
+      .join(",") +
+    "}"
+  );
+}

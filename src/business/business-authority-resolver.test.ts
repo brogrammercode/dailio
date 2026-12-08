@@ -1,6 +1,6 @@
 ﻿import { deepStrictEqual, equal } from "node:assert/strict";
 import { test } from "node:test";
-import type { PoolClient } from "pg";
+import type { ReadOnlyQueries } from "./business-authority-resolver.js";
 import { BusinessAuthorityResolver } from "./business-authority-resolver.js";
 import {
   businessA as a,
@@ -168,11 +168,7 @@ test("current direct and team roles, policy versions and independent resource/fi
     allowedCallers: ["operator"] as const,
   };
   const denied = { allowed: false, code: "forbidden" };
-  const load = async (
-    sql: Pick<PoolClient, "query">,
-    businessId: string,
-    id: string,
-  ) => {
+  const load = async (sql: ReadOnlyQueries, businessId: string, id: string) => {
     const row = (
       await sql.query<{
         id: string;

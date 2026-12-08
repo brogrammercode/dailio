@@ -58,31 +58,43 @@ export function runDirectoryCommand<T extends object>(
       "op:directory:" + tx.businessId,
     ]);
     await checkCurrent?.(tx);
-    const saved = (
-      await tx.query<{ id: string; input_digest: string; result: T | null }>(
-        `SELECT effect.id, effect.input_digest, response.result FROM op.directory_commands AS effect
+    return recordBusinessCommand(tx, command, keyDigest, inputDigest, () =>
+      run(tx),
+    );
+  });
+}
+
+export async function recordBusinessCommand<T extends object>(
+  tx: BusinessTransaction,
+  command: string,
+  keyDigest: string,
+  inputDigest: string,
+  run: (effectId: string) => Promise<T>,
+): Promise<T> {
+  const saved = (
+    await tx.query<{ id: string; input_digest: string; result: T | null }>(
+      `SELECT effect.id, effect.input_digest, response.result FROM op.directory_commands AS effect
        LEFT JOIN op.directory_command_responses AS response
          ON response.business_id = effect.business_id AND response.actor_id = effect.actor_id AND response.effect_id = effect.id
        WHERE effect.business_id = $1 AND effect.actor_id = $2 AND effect.command = $3 AND effect.key_digest = $4`,
-        [tx.businessId, tx.actorId, command, keyDigest],
-      )
-    ).rows[0];
-    if (saved) {
-      if (saved.input_digest !== inputDigest) throw new DirectoryConflict();
-      if (saved.result === null) throw new DirectoryAlreadyProcessed(saved.id);
-      return saved.result;
-    }
+      [tx.businessId, tx.actorId, command, keyDigest],
+    )
+  ).rows[0];
+  if (saved) {
+    if (saved.input_digest !== inputDigest) throw new DirectoryConflict();
+    if (saved.result === null) throw new DirectoryAlreadyProcessed(saved.id);
+    return saved.result;
+  }
 
-    const result = await run(tx);
-    const effectId = await allocatePlatformId(tx);
-    await tx.query(
-      "INSERT INTO op.directory_commands (id,business_id,actor_id,command,key_digest,input_digest) VALUES ($1,$2,$3,$4,$5,$6)",
-      [effectId, tx.businessId, tx.actorId, command, keyDigest, inputDigest],
-    );
-    await tx.query(
-      "INSERT INTO op.directory_command_responses (business_id,actor_id,effect_id,result) VALUES ($1,$2,$3,$4::jsonb)",
-      [tx.businessId, tx.actorId, effectId, JSON.stringify(result)],
-    );
-    return result;
-  });
+  const effectId = await allocatePlatformId(tx);
+  const result = await run(effectId);
+  await tx.query(
+    "INSERT INTO op.directory_commands (id,business_id,actor_id,command,key_digest,input_digest) VALUES ($1,$2,$3,$4,$5,$6)",
+    [effectId, tx.businessId, tx.actorId, command, keyDigest, inputDigest],
+  );
+  await tx.query(
+    "INSERT INTO op.directory_command_responses (business_id,actor_id,effect_id,result) VALUES ($1,$2,$3,$4::jsonb)",
+    [tx.businessId, tx.actorId, effectId, JSON.stringify(result)],
+  );
+  return result;
 }

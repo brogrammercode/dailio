@@ -5,10 +5,10 @@
 - **Branch** `OP` in the separate `gym-OP` worktree.
 - **Existing application** `main` at `0786222`, pushed before the clean branch.
 - **Clean baseline** `b8d3309`, with only `ARCHITECTURE.md` inherited.
-- **Current checkpoint** P2-19 in progress. Disposable pg verified occurrence deduplication, due ordering, scoped worker/attempt fencing, stale expiry and reclaim, confirmed-step checkpoints and uncertain outcomes held for review. Independent native SKIP LOCKED contention and worker scheduling remain unverified.
-- **Next task** P2-20 implement bounded workflow authority continuation. Revisit P2-08, P2-14 and P2-19 native race verification when an isolated PostgreSQL server is available.
+- **Current checkpoint** P2-22 verified. Phase 2 local exit verified: 33 tests passed, including tenant fencing, final-owner protection, rollback/retry and existing versioned HTTP and wire contracts. Native PostgreSQL 18.7 passed independent ID allocation with restart, simultaneous owner removal and fenced worker contention. Type checking, formatting, production dependency audit and privilege review passed. The deployment schema, live providers and rolling release compatibility remain unverified.
+- **Next task** P3-01 build the Business-scoped definition registry with immutable published versions and stable field IDs. Verify that rename and archive preserve records and field history.
 - **Authority** [Target architecture](ARCHITECTURE.md), sections 13–15. Legacy `CONTEXT.md` is preserved on `main`.
-- **Current limit** No legacy data migration, OP schema execution, live credentials, provisioning or deployment. Only disposable in-memory test tables were created.
+- **Current limit** No legacy data migration, OP schema execution, live credentials, provisioning or deployment. Local verification used disposable in-memory and loopback PostgreSQL fixtures.
 
 ## 📝 How to keep this plan current
 
@@ -208,7 +208,24 @@ The preview claim key must stay available for active claims and the associated r
 
 P2-12 uses an authorized Business operator to manage records and flat teams, a verified Google actor to associate their own canonical person, and explicitly delegated company contacts to act for a selected party. Resolve Business and caller authority on the server. Write canonical profiles and independent capacities under Business scope; never infer authority from email or a company domain. Serialize conflicting directory transitions, preserve history, and audit accepted changes without raw identity data.
 
-The allocator upsert and synthetic RLS pool are available. Docker has no active local engine and native PostgreSQL binaries were not found. Keep P2-08 native concurrency open and use disposable fixtures for dependency-independent directory work.
+The allocator and synthetic RLS pool are available. The native harness uses standalone PostgreSQL binaries with a disposable loopback cluster. P2-08, P2-14 and P2-19 record the independent-connection results.
+
+### 🔐 Workflow continuation implementation boundary
+
+Starting a run requires current Business membership/ownership and current permission on every bound operation, record and field. The published version supplies allowed step keys, commands, fields and parent relationships. Starting a run persists those bounds and authority-relevant actor attributes. A verified same-Business worker with the current claim may execute only a matching declared step, within its original target and fields. Re-read the target and domain invariants; retain a stable step effect ID across retries and reject stale claims before commit.
+
+### 🔐 Phase 2 privilege and verification evidence
+
+| Runtime boundary | Reviewed draft privilege |
+| --- | --- |
+| Schema owner | Owns schema and policies. Runtime roles are non-superusers without RLS bypass. Public schema access is revoked. |
+| Identity | Reads and creates global identities and sessions. Column grants limit session rotation and revocation. Business resolution reads are scoped. |
+| Onboarding | Creates scoped setup rows, claims, ownership and audit. Claim updates are limited to acceptance columns. |
+| Business and ownership | Business reads and writes require scoped RLS. Ownership extends Business access for owner and transfer transitions. Directory audit and security outbox have append-only grants. |
+| Representative | Reads scoped grants. The separate caller cannot invoke operator commands. |
+| Worker | Reads Business-scoped runs, steps and jobs. Writes are limited to job lease/status columns and step completion. Command-specific record grants belong with the future handlers. |
+
+Synthetic tests cover scope reset, immutable committed effects, duplicate requests, stale leases and current HTTP/DTO compatibility. The native harness covers separate PostgreSQL connections, lock contention and cluster restart. Before a pilot, the actual schema, deployed role assignments, real provider connections and rolling-client compatibility still require their own verification.
 
 ### 🧰 Current OP commands
 
@@ -219,6 +236,8 @@ npm run type-check
 npm test
 npm start
 ```
+
+For the native race checks, set `OP_NATIVE_PG_BIN` to a local PostgreSQL binary directory containing `initdb` and `pg_ctl`, then run `npm run test:native`. The harness creates its own loopback cluster and loads the synthetic fixture only.
 
 The API starts on loopback at port 3300 by default after a build. Set `OP_PORT` for a different local port. The current API exposes liveness and the OpenAPI document. Google token verification, Business authorization and PostgreSQL transaction sequencing currently have synthetic tests. Provider sign-in, account persistence and live RLS are tracked separately.
 
@@ -419,13 +438,13 @@ Build shared runtime controls without touching existing data.
 - 📎 **Evidence** AC-05.
 - 📍 **Checkpoint** Verified two-Business isolation through the pg pool against disposable PostgreSQL, including same-connection reuse, unset scope, forced RLS, explicit predicates, composite foreign keys and role privileges. Full OP schema and external native-server validation remain unverified.
 
-### 🔹 P2-08 · Build transactional ID allocation
+### ✅ P2-08 · Build transactional ID allocation
 
-- [ ] 🛠️ Persistence and lock for every epoch bucket.
+- [x] 🛠️ Persistence and lock for every epoch bucket.
 - 🔗 **Order** After the relevant outputs of P2-07 are available.
 - 🧪 **Verify** Allocate concurrently and revisit an earlier epoch across restarts.
 - 📎 **Evidence** Allocator concurrency and restore evidence.
-- 📍 **Checkpoint** Implemented a single PostgreSQL upsert that locks the epoch counter. Disposable fixtures passed simultaneous requests, rollover, rollback and restored/revisited epochs. Independent native database clients are still required for production concurrency evidence.
+- 📍 **Checkpoint** Independent native PostgreSQL 18 clients contended on one epoch counter; the earlier epoch retained its sequence after PostgreSQL restart. Reproduce with scripts/test-native-races.mjs.
 
 ### ✅ P2-09 · Build Google identity verification
 
@@ -467,13 +486,13 @@ Build shared runtime controls without touching existing data.
 - 📎 **Evidence** Invitation API tests.
 - 📍 **Checkpoint** Verified Business-scoped single-use, revoked and expired staff invitations, verified canonical linking, ordinary role delegation limits, pending self-requests and authorized approval. Retries are scoped and no raw invite token is persisted in command results. Public HTTP authority and delivery are later gates.
 
-### 🔹 P2-14 · Implement protected ownership
+### ✅ P2-14 · Implement protected ownership
 
-- [ ] 🛠️ Direct owner, transfer and last-owner invariant.
+- [x] 🛠️ Direct owner, transfer and last-owner invariant.
 - 🔗 **Order** After the relevant outputs of P2-13 are available.
 - 🧪 **Verify** Race two removal operations and verify the sole active owner survives.
 - 📎 **Evidence** Owner concurrency suite.
-- 📍 **Checkpoint** Implemented direct ownership transfer, verified acceptance, revocation, atomic incoming-before-outgoing update, scoped audit/outbox and last-owner denial. Disposable pg verifies two competing removal requests; independent simultaneous native connections remain unverified.
+- 📍 **Checkpoint** Independent native PostgreSQL 18 transactions simultaneously waited to revoke separate owners. Exactly one revocation committed and one active owner remained. The scoped transfer, audit and notification intent tests also passed.
 
 ### ✅ P2-15 · Implement representatives and grants
 
@@ -507,37 +526,37 @@ Build shared runtime controls without touching existing data.
 - 📎 **Evidence** AC-06 and AC-21.
 - 📍 **Checkpoint** Verified a durable scoped effect and a separate replay artifact: identical requests replay, changed requests conflict, and after simulated response expiry the original effect and outbox remain singular. Runtime cannot purge responses. Cleanup policy and workflow/provider integration are pending.
 
-### 🔹 P2-19 · Build queue claims and work leasing
+### ✅ P2-19 · Build queue claims and work leasing
 
-- [ ] 🛠️ PostgreSQL job claiming, fencing and scheduled occurrences.
+- [x] 🛠️ PostgreSQL job claiming, fencing and scheduled occurrences.
 - 🔗 **Order** After the relevant outputs of P2-18 are available.
 - 🧪 **Verify** Race heartbeat and reclaim, and test stale acknowledgement.
 - 📎 **Evidence** AC-17 and AC-21.
-- 📍 **Checkpoint** Disposable pg verified occurrence deduplication, due ordering, scoped worker/attempt fencing, stale expiry and reclaim, confirmed-step checkpoints and uncertain outcomes held for review. Independent native SKIP LOCKED contention and worker scheduling remain unverified.
+- 📍 **Checkpoint** Native PostgreSQL 18 verified independent SKIP LOCKED claims, expired heartbeat versus reclaim and rejected stale acknowledgement. Synthetic fixture also verifies occurrence deduplication and review outcomes. Production scheduling remains DEP-01.
 
-### 🔹 P2-20 · Implement work authority continuity
+### ✅ P2-20 · Implement work authority continuity
 
-- [ ] 🛠️ Active grants for new work and bounded snapshots for ongoing runs.
+- [x] 🛠️ Active grants for new work and bounded snapshots for ongoing runs.
 - 🔗 **Order** After the relevant outputs of P2-19 are available.
 - 🧪 **Verify** Compare disabled-user continuation with new unauthorized starts.
 - 📎 **Evidence** AC-07.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Verified current start authorization versus pinned Business, workflow/command version, record, fields and actor facts. Staff revocation denies new work; declared continuation with a current worker claim survives. Foreign resources, undeclared descendants, stale claims and rolled-back writes were denied or recovered without duplicated effects.
 
-### 🔹 P2-21 · Build protected command dispatcher
+### ✅ P2-21 · Build protected command dispatcher
 
-- [ ] 🛠️ Caller catalogue, target authorization, version checks and typed errors.
+- [x] 🛠️ Caller catalogue, target authorization, version checks and typed errors.
 - 🔗 **Order** After the relevant outputs of P2-20 are available.
 - 🧪 **Verify** Verify unsupported import or workflow call fails server-side.
 - 📎 **Evidence** AC-20.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Verified versioned typed commands through a real authenticated loopback HTTP route and pinned worker entry. Tests reject forged callers, unsupported import/workflow entry, foreign ownership, hidden input, stale versions and conflicting retries. Successful replay preserves one effect, and worker completion retains the original actor.
 
-### 🔹 P2-22 · Verify secure foundation exit
+### ✅ P2-22 · Verify secure foundation exit
 
-- [ ] 🛠️ Combined tests and reviewed privilege matrix.
+- [x] 🛠️ Combined tests and reviewed privilege matrix.
 - 🔗 **Order** After the relevant outputs of P2-21 are available.
 - 🧪 **Verify** Check synthetic tenant fencing, owner invariants, crash recovery and compatibility.
 - 📎 **Evidence** Phase 2 evidence record.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Phase 2 local exit verified: 33 tests passed, including tenant fencing, final-owner protection, rollback/retry and existing versioned HTTP and wire contracts. Native PostgreSQL 18.7 passed independent ID allocation with restart, simultaneous owner removal and fenced worker contention. Type checking, formatting, production dependency audit and privilege review passed. The deployment schema, live providers and rolling release compatibility remain unverified.
 
 ## 🧩 Builder, workflow and channels · Phase 3
 
@@ -1136,3 +1155,10 @@ Keep later work behind the owner's current scope.
 - 2026-12-08 · P2-18 · Verified a durable scoped effect and a separate replay artifact: identical requests replay, changed requests conflict, and after simulated response expiry the original effect and outbox remain singular. Runtime cannot purge responses. Cleanup policy and workflow/provider integration are pending.
 - 2026-12-08 · P2-19 · Disposable pg verified occurrence deduplication, due ordering, scoped worker/attempt fencing, stale expiry and reclaim, confirmed-step checkpoints and uncertain outcomes held for review. Independent native SKIP LOCKED contention and worker scheduling remain unverified.
 - 2026-12-08 · Directory and access milestone · 30 tests, formatting, type-check, build and dependency audit passed. Test concurrency is capped at four for disposable PostgreSQL fixtures. OP schema remains unapplied.
+- 2026-12-08 · P2-20 · Scoped policy evaluation now supports an existing transaction. Designing the persisted workflow authority and claim checks. Native fixture work runs independently.
+- 2026-12-08 · P2-08 · Independent native PostgreSQL 18 clients contended on one epoch counter; the earlier epoch retained its sequence after PostgreSQL restart. Reproduce with scripts/test-native-races.mjs.
+- 2026-12-08 · P2-14 · Independent native PostgreSQL 18 transactions simultaneously waited to revoke separate owners. Exactly one revocation committed and one active owner remained. The scoped transfer, audit and notification intent tests also passed.
+- 2026-12-08 · P2-19 · Native PostgreSQL 18 verified independent SKIP LOCKED claims, expired heartbeat versus reclaim and rejected stale acknowledgement. Synthetic fixture also verifies occurrence deduplication and review outcomes. Production scheduling remains DEP-01.
+- 2026-12-08 · P2-20 · Verified current start authorization versus pinned Business, workflow/command version, record, fields and actor facts. Staff revocation denies new work; declared continuation with a current worker claim survives. Foreign resources, undeclared descendants, stale claims and rolled-back writes were denied or recovered without duplicated effects.
+- 2026-12-08 · P2-21 · Verified versioned typed commands through a real authenticated loopback HTTP route and pinned worker entry. Tests reject forged callers, unsupported import/workflow entry, foreign ownership, hidden input, stale versions and conflicting retries. Successful replay preserves one effect, and worker completion retains the original actor.
+- 2026-12-08 · P2-22 · Phase 2 local exit verified: 33 tests passed, including tenant fencing, final-owner protection, rollback/retry and existing versioned HTTP and wire contracts. Native PostgreSQL 18.7 passed independent ID allocation with restart, simultaneous owner removal and fenced worker contention. Type checking, formatting, production dependency audit and privilege review passed. The deployment schema, live providers and rolling release compatibility remain unverified.
