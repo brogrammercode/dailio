@@ -14,6 +14,7 @@ CREATE ROLE op_representative_runtime NOLOGIN NOSUPERUSER NOBYPASSRLS;
 
 CREATE ROLE op_worker_runtime NOLOGIN NOSUPERUSER NOBYPASSRLS;
 CREATE ROLE op_operator_discovery NOLOGIN NOSUPERUSER NOBYPASSRLS;
+CREATE ROLE op_customer_qr_lookup NOLOGIN NOSUPERUSER NOBYPASSRLS;
 
 CREATE SCHEMA op AUTHORIZATION op_schema_owner;
 REVOKE ALL ON SCHEMA op FROM PUBLIC;
@@ -122,6 +123,7 @@ CREATE TABLE op.sessions (
   id op.platform_id PRIMARY KEY,
   user_id op.platform_id NOT NULL REFERENCES op.users(id),
   access_digest text NOT NULL UNIQUE CHECK (access_digest ~ '^[0-9a-f]{64}$'),
+  email_proof text CHECK (email_proof ~ '^[0-9a-f]{64}$'),
   access_expires_at timestamptz NOT NULL,
   expires_at timestamptz NOT NULL CHECK (expires_at >= access_expires_at),
   revoked_at timestamptz
@@ -450,6 +452,11 @@ CREATE POLICY representative_person_scope ON op.representative_grants FOR SELECT
 GRANT SELECT, INSERT ON op.representative_grants TO op_ownership_runtime;
 GRANT UPDATE (expires_at, expiry_noted_at, revoked_at) ON op.representative_grants TO op_ownership_runtime;
 GRANT SELECT ON op.representative_grants TO op_representative_runtime;
+GRANT SELECT (id,business_id,representative_user_id,scopes,revoked_at,expires_at)
+  ON op.representative_grants TO op_business_runtime;
+CREATE POLICY scoped_representative_configuration ON op.representative_grants FOR SELECT TO op_business_runtime
+  USING (business_id=nullif(current_setting('dailio.business_id',true),'')
+    AND representative_user_id=nullif(current_setting('dailio.actor_id',true),''));
 
 CREATE TABLE op.team_role_assignments (
   id op.platform_id PRIMARY KEY,
@@ -518,7 +525,7 @@ CREATE POLICY resolve_direct_owner ON op.business_owners FOR SELECT TO op_busine
 GRANT SELECT ON op.team_role_assignments, op.staff_role_permissions, op.authorization_versions, op.authorization_rules,
   op.business_owners TO op_business_runtime;
 
-ALTER TABLE op.directory_audit ADD COLUMN caller text NOT NULL CHECK (caller IN ('operator','customer-qr','workflow','import','provider-event'));
+ALTER TABLE op.directory_audit ADD COLUMN caller text NOT NULL CHECK (caller IN ('operator','customer-qr','representative','workflow','import','provider-event'));
 ALTER TABLE op.directory_audit ADD CONSTRAINT directory_audit_scope_key UNIQUE (business_id, id);
 CREATE POLICY directory_audit_actor ON op.directory_audit AS RESTRICTIVE FOR INSERT TO op_business_runtime
   WITH CHECK (actor_id = nullif(current_setting('dailio.actor_id', true), ''));
@@ -527,10 +534,10 @@ CREATE TABLE op.directory_event_outbox (
   id op.platform_id PRIMARY KEY,
   business_id op.platform_id NOT NULL,
   audit_id op.platform_id NOT NULL,
-  event text NOT NULL CHECK (event IN ('person_created', 'person_linked', 'company_created', 'team_created', 'team_member_added', 'capacity_activated', 'capacity_deactivated', 'contact_granted', 'contact_accepted', 'staff_invited', 'staff_invite_accepted', 'staff_invite_revoked', 'staff_access_requested', 'staff_access_approved', 'ownership_transfer_invited', 'ownership_transfer_revoked', 'ownership_transferred', 'ownership_relinquished', 'representative_granted', 'representative_expired', 'representative_renewed', 'representative_revoked')),
+  event text NOT NULL CHECK (event IN ('person_created', 'person_linked', 'company_created', 'team_created', 'team_member_added', 'capacity_activated', 'capacity_deactivated', 'contact_granted', 'contact_accepted', 'staff_invited', 'staff_invite_accepted', 'staff_invite_revoked', 'staff_access_requested', 'staff_access_approved', 'ownership_transfer_invited', 'ownership_transfer_revoked', 'ownership_transferred', 'ownership_relinquished', 'representative_granted', 'representative_expired', 'representative_renewed', 'representative_revoked', 'customer_form_released', 'customer_form_submitted')),
   subject_id op.platform_id NOT NULL,
   actor_id op.platform_id NOT NULL REFERENCES op.users(id),
-  caller text NOT NULL CHECK (caller IN ('operator','customer-qr','workflow','import','provider-event')),
+  caller text NOT NULL CHECK (caller IN ('operator','customer-qr','representative','workflow','import','provider-event')),
   schema_version integer NOT NULL CHECK (schema_version = 1),
   created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   FOREIGN KEY (business_id, audit_id) REFERENCES op.directory_audit (business_id, id),
@@ -1427,5 +1434,41 @@ CREATE POLICY operator_owns_draft ON op.operator_record_drafts TO op_business_ru
 GRANT SELECT, INSERT ON op.operator_record_drafts TO op_business_runtime;
 GRANT UPDATE (draft_values,version,saved_at) ON op.operator_record_drafts TO op_business_runtime;
 
+
+-- System-provisioned navigation identifiers. Application roles cannot update these columns.
+ALTER TABLE op.businesses ADD COLUMN customer_qr uuid NOT NULL DEFAULT gen_random_uuid() UNIQUE;
+ALTER TABLE op.business_people ADD COLUMN customer_qr uuid NOT NULL DEFAULT gen_random_uuid() UNIQUE;
+ALTER TABLE op.module_qr_purposes ADD COLUMN customer_qr uuid NOT NULL DEFAULT gen_random_uuid() UNIQUE;
+GRANT USAGE ON SCHEMA op TO op_customer_qr_lookup;
+GRANT SELECT (id,customer_qr) ON op.businesses TO op_customer_qr_lookup;
+GRANT SELECT (id,business_id,customer_qr) ON op.business_people,op.module_qr_purposes TO op_customer_qr_lookup;
+CREATE POLICY lookup_business_qr ON op.businesses FOR SELECT TO op_customer_qr_lookup
+  USING (customer_qr=nullif(current_setting('dailio.customer_qr',true),'')::uuid);
+CREATE POLICY lookup_person_qr ON op.business_people FOR SELECT TO op_customer_qr_lookup
+  USING (customer_qr=nullif(current_setting('dailio.customer_qr',true),'')::uuid);
+CREATE POLICY lookup_module_qr ON op.module_qr_purposes FOR SELECT TO op_customer_qr_lookup
+  USING (customer_qr=nullif(current_setting('dailio.customer_qr',true),'')::uuid);
+GRANT SELECT ON op.module_qr_purposes TO op_business_runtime;
+
+ALTER TABLE op.module_qr_purposes ADD UNIQUE (business_id,module_id,id);
+CREATE TABLE op.customer_form_releases (
+  business_id op.platform_id NOT NULL, purpose_id op.platform_id NOT NULL,
+  module_id op.platform_id NOT NULL, record_type_id op.platform_id NOT NULL, revision integer NOT NULL,
+  field_ids text[] NOT NULL CHECK (cardinality(field_ids) BETWEEN 1 AND 32),
+  released_by op.platform_id NOT NULL REFERENCES op.users(id), effect_id op.platform_id NOT NULL UNIQUE,
+  PRIMARY KEY (business_id,purpose_id,revision),
+  FOREIGN KEY (business_id,module_id,purpose_id) REFERENCES op.module_qr_purposes(business_id,module_id,id),
+  FOREIGN KEY (business_id,module_id,record_type_id) REFERENCES op.custom_record_types(business_id,module_id,id),
+  FOREIGN KEY (business_id,module_id,revision) REFERENCES op.module_publications(business_id,module_id,revision),
+  FOREIGN KEY (business_id,released_by,effect_id) REFERENCES op.directory_commands(business_id,actor_id,id)
+    DEFERRABLE INITIALLY DEFERRED
+);
+ALTER TABLE op.customer_form_releases ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.customer_form_releases FORCE ROW LEVEL SECURITY;
+CREATE POLICY customer_form_release_scope ON op.customer_form_releases TO op_business_runtime
+  USING (business_id=nullif(current_setting('dailio.business_id',true),''))
+  WITH CHECK (business_id=nullif(current_setting('dailio.business_id',true),'')
+    AND released_by=nullif(current_setting('dailio.actor_id',true),''));
+GRANT SELECT, INSERT ON op.customer_form_releases TO op_business_runtime;
 
 COMMIT;

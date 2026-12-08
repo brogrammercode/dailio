@@ -71,6 +71,24 @@ class _OperatorWorkspaceState extends State<OperatorWorkspace> {
       'id': final String id,
       'expectedVersion': final int version,
     }) {
+      final schema = switch (item['inputSchema']) {
+        final Map schema => schema,
+        null when command == 'workflow.task.vote@1' => {
+          'decision': ['approve', 'reject'],
+        },
+        null
+            when command == 'workflow.task.claim@1' ||
+                command == 'workflow.task.complete@1' =>
+          const {},
+        _ => null,
+      };
+      if (schema == null) return;
+      final decisions = schema['decision'];
+      if (decision == null
+          ? schema.isNotEmpty
+          : decisions is! List || !decisions.contains(decision)) {
+        return;
+      }
       _pending = (
         id: id,
         command: command,

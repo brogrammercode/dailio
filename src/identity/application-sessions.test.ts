@@ -1,4 +1,4 @@
-﻿/// <reference types="emscripten" />
+/// <reference types="emscripten" />
 import { deepStrictEqual, equal, notEqual, ok } from "node:assert/strict";
 import { test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
@@ -18,7 +18,7 @@ test("session rotation and reuse detection revoke only the intended global sessi
     CREATE TABLE op.id_epoch_counters (epoch_milliseconds bigint PRIMARY KEY, last_sequence numeric NOT NULL);
     CREATE TABLE op.sessions (
       id text PRIMARY KEY, user_id text NOT NULL, access_digest text NOT NULL UNIQUE,
-      access_expires_at timestamptz NOT NULL, expires_at timestamptz NOT NULL, revoked_at timestamptz
+      email_proof text, access_expires_at timestamptz NOT NULL, expires_at timestamptz NOT NULL, revoked_at timestamptz
     );
     CREATE TABLE op.session_refresh_tokens (
       digest text PRIMARY KEY, session_id text NOT NULL REFERENCES op.sessions(id), used_at timestamptz

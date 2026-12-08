@@ -5,8 +5,8 @@
 - **Branch** `OP` in the separate `gym-OP` worktree.
 - **Existing application** `main` at `0786222`, pushed before the clean branch.
 - **Clean baseline** `b8d3309`, with only `ARCHITECTURE.md` inherited.
-- **Current checkpoint** P3-17 verified. Verified the localized Android shell, active Business switching, unsaved-draft confirmation, revoked affordances, offline read-only state and sign-out on the API 37 emulator. The native vault wrote, read and removed a synthetic refresh secret, and the native Google bridge rejected missing configuration. Scoped API and host session tests also passed. Configured iOS Keychain entitlements. Live Google sign-in and iOS build/device verification remain open.
-- **Next task** P3-19 build the React customer QR channel. Resolve a permanent opaque purpose on the server, reuse a valid browser session, preserve the continuation on explicit account switch, then verify mobile and desktop access and changed IDs.
+- **Current checkpoint** P3-22 verified. Verified the synthetic Phase 3 exit. Real Chromium desktop and phone-viewport sessions reached the loopback Nest API with scoped PostgreSQL fixtures. The representative created a blank module, edited and previewed the configured module, published it, and released selected fields. The customer submitted through the permanent QR, and a foreign Business account received no form. All 57 backend, six Chromium, seven Flutter host and two Android emulator tests passed. Native PostgreSQL verified allocator restart and contention, final-owner protection, worker fencing, publication races, task claims and workflow wait ordering. Type checking, formatting and dependency audits passed. Live Google sign-in, physical-camera scanning and iOS remain unverified. The broader visual workflow editor and workflow publication remain open product work. No OP schema draft was executed.
+- **Next task** P4-01 implement the private file lifecycle. Start with authorized post-Save upload and inspection states, then verify failed upload, forbidden download, idempotent attachment and Business switching during retry.
 - **Authority** [Target architecture](ARCHITECTURE.md), sections 13–15. Legacy `CONTEXT.md` is preserved on `main`.
 - **Current limit** No legacy data migration, OP schema execution, live credentials, provisioning or deployment. Local verification used disposable in-memory and loopback PostgreSQL fixtures.
 
@@ -242,6 +242,8 @@ npm start
 ```
 
 From `apps/mobile`, run `flutter pub get`, `flutter analyze --no-pub` and `flutter test --no-pub` for the Flutter draft controls and HTTP adapter.
+
+From `apps/web`, run `npm ci --ignore-scripts` and `npm test` to build the React client and API and exercise the browser contracts. The suite uses a local Chromium executable and accepts `OP_CHROME_PATH` if Chrome is installed outside the default location. The Phase 3 browser-to-API scenario runs against disposable Business data and synthetic browser sessions. A live web build needs the public Google client ID in `VITE_OP_GOOGLE_CLIENT_ID` and same-origin `/v1` routing to an authorized API.
 
 For the Android operator shell, run `flutter build apk --debug --no-pub` and `flutter test integration_test/operator_shell_device_test.dart -d <android-device-id> --no-pub` from `apps/mobile`. The device suite uses synthetic data and exercises the native secure vault and the Google bridge without a live account. An authorized live build needs the HTTPS API origin in `OP_API_ORIGIN` and the public Google server client ID in `OP_GOOGLE_SERVER_CLIENT_ID` via Dart defines. An authorized iOS build also needs the public iOS client ID and reversed client ID in `OP_GOOGLE_IOS_CLIENT_ID` and `OP_GOOGLE_IOS_REVERSED_CLIENT_ID` as Xcode build settings.
 
@@ -714,37 +716,37 @@ Deliver a publishable configured module and a secure customer QR journey.
 - 📎 **Evidence** AC-14 and AC-24.
 - 📍 **Checkpoint** Scoped workspace projects eligible inbox tasks with current server action and version, private actor drafts, and independent partial failures. Flutter tests passed loading, forbidden, pending, confirmation and autosave. Loopback tests denied foreign and stale actions, denied unauthorized field clears, and verified idempotent saves, explicit clears, and partial reads with synthetic data. File attachment and operational Submit follow their own contracts.
 
-### 🔹 P3-19 · Build React customer QR channel
+### ✅ P3-19 · Build React customer QR channel
 
-- [ ] 🛠️ Server-scoped permanent QR, purpose continuation and session reuse.
+- [x] 🛠️ Server-scoped permanent QR, purpose continuation and session reuse.
 - 🔗 **Order** After the relevant outputs of P3-18 are available.
 - 🧪 **Verify** Scan on phone and desktop, switch account and reject changed IDs.
 - 📎 **Evidence** AC-08.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Implemented the responsive React customer entry and automatic permanent QR identifiers for Business, person and configured module purpose. Loopback tests verified scoped lookup, safe public disclosure, targeted verified-email association, wrong and ambiguous accounts, stale targets, altered IDs and one audit/outbox effect on replay. Chromium verified desktop and phone viewport entry, silent refresh, explicit Google account switching with the same URL and unknown-link isolation using synthetic identity. Physical-camera scans and live Google remain release validation. Configured action schemas are P3-21.
 
-### 🔹 P3-20 · Build representative desktop configuration
+### ✅ P3-20 · Build representative desktop configuration
 
-- [ ] 🛠️ Authorized QR/link handoff, responsive editor and preview/publish.
+- [x] 🛠️ Authorized QR/link handoff, responsive editor and preview/publish.
 - 🔗 **Order** After the relevant outputs of P3-19 are available.
 - 🧪 **Verify** Verify expired grants and server denial on direct paths.
 - 📎 **Evidence** AC-04 and AC-05.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Added the authenticated React desktop configuration handoff and scoped editor for module drafts, fields, synthetic preview and explicit publication. The distinct representative caller rechecks active representative eligibility and live owner-granted scopes before reads and commands. Loopback tests passed foreign Business and module denial, read-only and expired grants, direct operational command denial, version conflicts, exact preview gating and idempotent publication. Chromium covered field editing, uncertain response retry with the original key, preview, confirmation and expiry. Live Google and the broader connected workflow editing palette remain unverified.
 
-### 🔹 P3-21 · Build action availability transport
+### ✅ P3-21 · Build action availability transport
 
-- [ ] 🛠️ Current allowed actions, schemas and privacy-safe blocker explanations.
+- [x] 🛠️ Current allowed actions, schemas and privacy-safe blocker explanations.
 - 🔗 **Order** After the relevant outputs of P3-20 are available.
 - 🧪 **Verify** Submit after version change and refresh the affordances.
 - 📎 **Evidence** AC-24.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Published customer form releases declare customer-visible fields for an exact Business, QR purpose, record type and active definition revision. The selected fields and current versions drive the React form; submissions independently recheck linked customer access, the publication and readiness. Flutter inbox actions now include explicit input schemas. Loopback and Chromium tests passed absent release, hidden fields, direct foreign requests, stale and refreshed actions, and stable-key replay with one audited record and outbox effect. Flutter analysis and all seven host tests passed. Live release and provider behavior remain later gates.
 
-### 🔹 P3-22 · Verify engine and channel exit
+### ✅ P3-22 · Verify engine and channel exit
 
-- [ ] 🛠️ Working blank-module and QR scenarios on synthetic data.
+- [x] 🛠️ Working blank-module and QR scenarios on synthetic data.
 - 🔗 **Order** After the relevant outputs of P3-21 are available.
 - 🧪 **Verify** Run compatible contract, permission, localization and representative-device checks.
 - 📎 **Evidence** Phase 3 evidence record.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Verified the synthetic Phase 3 exit. Real Chromium desktop and phone-viewport sessions reached the loopback Nest API with scoped PostgreSQL fixtures. The representative created a blank module, edited and previewed the configured module, published it, and released selected fields. The customer submitted through the permanent QR, and a foreign Business account received no form. All 57 backend, six Chromium, seven Flutter host and two Android emulator tests passed. Native PostgreSQL verified allocator restart and contention, final-owner protection, worker fencing, publication races, task claims and workflow wait ordering. Type checking, formatting and dependency audits passed. Live Google sign-in, physical-camera scanning and iOS remain unverified. The broader visual workflow editor and workflow publication remain open product work. No OP schema draft was executed.
 
 ## 💼 Connected operations · Phase 4
 
@@ -1212,3 +1214,8 @@ Keep later work behind the owner's current scope.
 - 2026-12-08 · P3-18 · Scoped workspace projects eligible inbox tasks with current server action and version, private actor drafts, and independent partial failures. Flutter tests passed loading, forbidden, pending, confirmation and autosave. Loopback tests denied foreign and stale actions, denied unauthorized field clears, and verified idempotent saves, explicit clears, and partial reads with synthetic data. File attachment and operational Submit follow their own contracts.
 - 2026-12-08 · P3-17 · Operator API, Android debug build, Flutter host tests and the Android native vault and Google bridge configuration rejection passed. Android killed the app during the Business switching device test under guest memory pressure. Retrying on a cold emulator with a more guest RAM. The API rerun passed all 54 cases, and the Flutter host suite passed all 7.
 - 2026-12-08 · P3-17 · Verified the localized Android shell, active Business switching, unsaved-draft confirmation, revoked affordances, offline read-only state and sign-out on the API 37 emulator. The native vault wrote, read and removed a synthetic refresh secret, and the native Google bridge rejected missing configuration. Scoped API and host session tests also passed. Configured iOS Keychain entitlements. Live Google sign-in and iOS build/device verification remain open.
+- 2026-12-08 · P3-19 · Implemented the responsive React customer entry and automatic permanent QR identifiers for Business, person and configured module purpose. Loopback tests verified scoped lookup, safe public disclosure, targeted verified-email association, wrong and ambiguous accounts, stale targets, altered IDs and one audit/outbox effect on replay. Chromium verified desktop and phone viewport entry, silent refresh, explicit Google account switching with the same URL and unknown-link isolation using synthetic identity. Physical-camera scans and live Google remain release validation. Configured action schemas are P3-21.
+- 2026-12-08 · P3-20 · Added the authenticated React desktop configuration handoff and scoped editor for module drafts, fields, synthetic preview and explicit publication. The distinct representative caller rechecks active representative eligibility and live owner-granted scopes before reads and commands. Loopback tests passed foreign Business and module denial, read-only and expired grants, direct operational command denial, version conflicts, exact preview gating and idempotent publication. Chromium covered field editing, uncertain response retry with the original key, preview, confirmation and expiry. Live Google and the broader connected workflow editing palette remain unverified.
+- 2026-12-08 · P3-21 · Published customer form releases declare customer-visible fields for an exact Business, QR purpose, record type and active definition revision. The selected fields and current versions drive the React form; submissions independently recheck linked customer access, the publication and readiness. Flutter inbox actions now include explicit input schemas. Loopback and Chromium tests passed absent release, hidden fields, direct foreign requests, stale and refreshed actions, and stable-key replay with one audited record and outbox effect. Flutter analysis and all seven host tests passed. Live release and provider behavior remain later gates.
+- 2026-12-08 · P3-22 · The browser-to-Nest blank-module and customer QR journey passed on disposable scoped PostgreSQL data. All 57 backend tests, the native PostgreSQL race and restart harness, and all seven Flutter host tests passed. The Android and final Chromium regressions are running. Live Google identity, a physical-camera scan, iOS and broader workflow authoring/publication remain open.
+- 2026-12-08 · P3-22 · Verified the synthetic Phase 3 exit. Real Chromium desktop and phone-viewport sessions reached the loopback Nest API with scoped PostgreSQL fixtures. The representative created a blank module, edited and previewed the configured module, published it, and released selected fields. The customer submitted through the permanent QR, and a foreign Business account received no form. All 57 backend, six Chromium, seven Flutter host and two Android emulator tests passed. Native PostgreSQL verified allocator restart and contention, final-owner protection, worker fencing, publication races, task claims and workflow wait ordering. Type checking, formatting and dependency audits passed. Live Google sign-in, physical-camera scanning and iOS remain unverified. The broader visual workflow editor and workflow publication remain open product work. No OP schema draft was executed.

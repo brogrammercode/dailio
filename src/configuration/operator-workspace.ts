@@ -373,6 +373,10 @@ export async function readWorkspace(tx: BusinessTransaction) {
           action,
           commandId: operation.id,
           expectedVersion: row.version,
+          inputSchema:
+            action === "vote"
+              ? { decision: ["approve", "reject"] as const }
+              : {},
         });
     }
     return visible;

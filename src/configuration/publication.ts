@@ -113,6 +113,8 @@ export async function publicationImpact(
 
 export const publishModule: ProtectedCommand = {
   ...base,
+  allowedCallers: ["operator", "representative"],
+  representativeScope: "configuration.publish",
   id: "configuration.module.publish@1",
   permission: "configuration.publish",
   parse(raw) {

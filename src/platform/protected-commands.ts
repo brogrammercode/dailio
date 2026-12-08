@@ -18,6 +18,10 @@ import {
   recordBusinessCommand,
 } from "../business/directory-command.js";
 import type { WorkflowAuthority } from "../workflow/workflow-authority.js";
+import {
+  currentRepresentativeScopes,
+  type RepresentativeScope,
+} from "../business/representative-grants.js";
 import type { BusinessAuthority } from "./business-access.js";
 import {
   withVerifiedBusinessContext,
@@ -52,6 +56,7 @@ export interface ProtectedCommand extends BusinessOperation {
   readonly id: string;
   readonly lockMode?: "effect";
   readonly approval?: "required";
+  readonly representativeScope?: RepresentativeScope;
   lockScope?(tx: BusinessTransaction, resourceId?: string): Promise<void>;
   parse(raw: unknown): CommandInput;
   authorizationFields?(input: CommandInput): readonly string[];
@@ -128,7 +133,7 @@ export class ProtectedCommands {
       { businessId, actorId: principal.userId, caller: principal.caller },
       async (tx) => {
         await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [
-          command.lockMode === "effect"
+          command.lockMode === "effect" && principal.caller !== "representative"
             ? JSON.stringify([
                 "op:effect",
                 businessId,
@@ -147,22 +152,46 @@ export class ProtectedCommands {
                 record ??= await read(sql, scope, id);
                 return record;
               };
-        for (const field of request.resourceId && fields.length
-          ? fields
-          : [undefined]) {
-          const decision = await this.resolver.evaluateScoped(
-            tx,
-            principal,
-            businessId,
-            command,
-            {
-              ...(request.resourceId ? { resourceId: request.resourceId } : {}),
-              ...(field === undefined ? {} : { field }),
-            },
-            load,
+        if (principal.caller === "representative") {
+          const grant = await currentRepresentativeScopes(tx);
+          if (
+            !command.representativeScope ||
+            !grant?.scopes.includes(command.representativeScope)
+          )
+            throw new CommandFailure(403, "FORBIDDEN");
+          const business = await tx.query(
+            "SELECT 1 FROM op.businesses WHERE id=$1 AND status IN ('draft','active')",
+            [businessId],
           );
-          if (!decision.allowed) throw new CommandFailure(403, "FORBIDDEN");
-        }
+          if (business.rowCount !== 1)
+            throw new CommandFailure(403, "FORBIDDEN");
+          if (request.resourceId) {
+            record = await read?.(tx, businessId, request.resourceId);
+            if (
+              record?.businessId !== businessId ||
+              record.resourceId !== request.resourceId
+            )
+              throw new CommandFailure(403, "FORBIDDEN");
+          }
+        } else
+          for (const field of request.resourceId && fields.length
+            ? fields
+            : [undefined]) {
+            const decision = await this.resolver.evaluateScoped(
+              tx,
+              principal,
+              businessId,
+              command,
+              {
+                ...(request.resourceId
+                  ? { resourceId: request.resourceId }
+                  : {}),
+                ...(field === undefined ? {} : { field }),
+              },
+              load,
+            );
+            if (!decision.allowed) throw new CommandFailure(403, "FORBIDDEN");
+          }
 
         await command.lockScope?.(tx, request.resourceId);
         try {

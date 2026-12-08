@@ -1,7 +1,12 @@
 ﻿import { isPlatformId } from "./platform-id.js";
 
 export type CommandCaller =
-  "operator" | "customer-qr" | "workflow" | "import" | "provider-event";
+  | "operator"
+  | "customer-qr"
+  | "representative"
+  | "workflow"
+  | "import"
+  | "provider-event";
 
 // Produced by a server-side authority resolver. Never deserialize as a request DTO.
 export interface BusinessAuthority {

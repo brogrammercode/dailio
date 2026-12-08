@@ -7,30 +7,15 @@ import {
 } from "../platform/publication-locks.js";
 import { configurationCommands } from "./command-catalogue.js";
 import { configurationFixture } from "./definition-fixture.js";
-import { seedRecordRuntime } from "./record-fixture.js";
+import { seedPublicationRuntime } from "./publication-fixture.js";
 
 test("publication requires exact preview, waits for affected work and restores history as a fresh draft", async (t) => {
   const { pool, command } = await configurationFixture(
     t,
     configurationCommands,
     async (db) => {
-      await seedRecordRuntime(db);
+      await seedPublicationRuntime(db);
       await db.exec(`
-      ALTER TABLE op.module_revisions ADD COLUMN restored_from integer;
-      ALTER TABLE op.module_publications ADD COLUMN published_by text;
-      ALTER TABLE op.module_publications ADD COLUMN effect_id text UNIQUE;
-      GRANT INSERT ON op.module_publications TO fixture_directory;
-      GRANT UPDATE (revision) ON op.module_activations TO fixture_directory;
-      CREATE TABLE op.preview_scenarios(id text,business_id text,module_id text,revision integer,record_type_id text,
-        actor_id text,scenario jsonb,simulated_at timestamptz,expected text,outcome text,effect_id text,passed boolean,
-        simulated_effects jsonb,scenario_label text,created_at timestamptz DEFAULT clock_timestamp());
-      CREATE TABLE op.workflow_definition_versions(id text,business_id text,published_at timestamptz,superseded_at timestamptz);
-      CREATE TABLE op.workflow_field_dependencies(business_id text,workflow_version_id text,module_id text,field_id text);
-      CREATE TABLE op.workflow_runs(id text,business_id text,workflow_version_id text,finished_at timestamptz);
-      CREATE TABLE op.module_ongoing_work(business_id text,module_id text,revision integer,work_id text,kind text,finished_at timestamptz,
-        PRIMARY KEY(business_id,module_id,work_id));
-      GRANT INSERT ON op.preview_scenarios,op.module_ongoing_work TO fixture_directory;
-      GRANT UPDATE (finished_at) ON op.module_ongoing_work TO fixture_directory;
       INSERT INTO op.config_modules VALUES ('6C','2A'),('6D','2A');
       INSERT INTO op.custom_record_types VALUES ('10C','2A','6C','Related'),('10D','2A','6D','Independent');
       INSERT INTO op.module_fields VALUES ('7H','2A','6C','10C','relationship');
@@ -41,20 +26,6 @@ test("publication requires exact preview, waits for affected work and restores h
       INSERT INTO op.module_publications (business_id,module_id,revision) VALUES ('2A','6C',1),('2A','6D',1);
       INSERT INTO op.module_activations VALUES ('2A','6C',1,NULL),('2A','6D',1,NULL);
     `);
-      for (const table of [
-        "preview_scenarios",
-        "workflow_definition_versions",
-        "workflow_field_dependencies",
-        "workflow_runs",
-        "module_ongoing_work",
-      ]) {
-        await db.exec(`GRANT SELECT ON op.${table} TO fixture_directory;
-        ALTER TABLE op.${table} ENABLE ROW LEVEL SECURITY;
-        ALTER TABLE op.${table} FORCE ROW LEVEL SECURITY;
-        CREATE POLICY fixture_scope ON op.${table} TO fixture_directory
-          USING (business_id=current_setting('dailio.business_id',true))
-          WITH CHECK (business_id=current_setting('dailio.business_id',true));`);
-      }
     },
   );
   const name = "configuration.module.publish";

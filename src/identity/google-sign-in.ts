@@ -4,6 +4,7 @@ import {
   type GoogleIdentityVerifier,
   type VerifiedGoogleIdentity,
 } from "./google-identity.js";
+import { verifiedEmailDigest } from "./email-proof.js";
 
 export interface SignInIntentKey {
   readonly stateDigest: string;
@@ -54,7 +55,7 @@ export class GoogleSignIn {
     state: unknown,
     browserBinding: unknown,
     idToken: unknown,
-  ): Promise<{ userId: string }> {
+  ): Promise<{ userId: string; emailProof?: string }> {
     const key = {
       stateDigest: digestOpaqueToken(state),
       browserBindingDigest: digestOpaqueToken(browserBinding),
@@ -65,6 +66,7 @@ export class GoogleSignIn {
     const identity = await this.verifier.verify(idToken, nonce);
     const userId = await this.store.consumeAndBind(key, identity);
     if (!userId) throw new InvalidGoogleIdentity();
-    return { userId };
+    const emailProof = verifiedEmailDigest(identity.verifiedEmail);
+    return { userId, ...(emailProof ? { emailProof } : {}) };
   }
 }

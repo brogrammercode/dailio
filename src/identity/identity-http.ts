@@ -56,6 +56,10 @@ function protectedCookie(name: string, value: string, expires = false): string {
   return `${name}=${value}; Path=/; Secure; HttpOnly; SameSite=Strict${expires ? "; Max-Age=0" : ""}`;
 }
 
+export function readBrowserAccessCookie(header: string | undefined) {
+  return readCookie(header, accessCookie);
+}
+
 function sessionCookies(
   response: ServerResponse,
   tokens: { accessToken: string; refreshToken: string },
@@ -81,12 +85,12 @@ async function finishSignIn(
   binding: unknown,
 ) {
   try {
-    const { userId } = await options.signIn.finish(
+    const { userId, emailProof } = await options.signIn.finish(
       field(input, "state"),
       binding,
       field(input, "idToken"),
     );
-    return await options.sessions.issue(userId);
+    return await options.sessions.issue(userId, emailProof);
   } catch (error) {
     if (error instanceof InvalidGoogleIdentity)
       throw new UnauthorizedException();

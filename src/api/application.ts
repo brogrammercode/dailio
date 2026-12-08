@@ -25,6 +25,14 @@ import {
 } from "./record-relations-http.js";
 import { AppModule } from "./app.module.js";
 import { HttpErrorFilter } from "./http-error.filter.js";
+import {
+  CustomerQrHttpModule,
+  type CustomerQrOptions,
+} from "./customer-qr-http.js";
+import {
+  RepresentativeConfigurationHttpModule,
+  type RepresentativeConfigurationOptions,
+} from "./representative-configuration-http.js";
 
 export async function createApplication(
   identity?: IdentityHttpOptions,
@@ -32,6 +40,8 @@ export async function createApplication(
   recordRelations?: RecordRelationsHttpOptions,
   workflowOperations?: WorkflowOperationsOptions,
   operatorContext?: OperatorContextHttpOptions,
+  customerQr?: CustomerQrOptions,
+  representative?: RepresentativeConfigurationOptions,
 ): Promise<NestNodeApplication> {
   const app = await NestFactory.create<NestNodeApplication>(
     {
@@ -41,6 +51,10 @@ export async function createApplication(
           ? [OperatorContextHttpModule.register(operatorContext)]
           : []),
         ...(identity ? [IdentityHttpModule.register(identity)] : []),
+        ...(customerQr ? [CustomerQrHttpModule.register(customerQr)] : []),
+        ...(representative
+          ? [RepresentativeConfigurationHttpModule.register(representative)]
+          : []),
         ...(commands ? [ProtectedCommandHttpModule.register(commands)] : []),
         ...(workflowOperations
           ? [WorkflowOperationsHttpModule.register(workflowOperations)]

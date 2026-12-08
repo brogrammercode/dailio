@@ -94,7 +94,8 @@ export const runSyntheticPreview: ProtectedCommand = {
   permission: "configuration.preview",
   resourceKind: configurationResourceKind,
   requiresRecord: true,
-  allowedCallers: ["operator"],
+  allowedCallers: ["operator", "representative"],
+  representativeScope: "configuration.preview",
   loadRecord: loadModule,
   authorizationFields(input) {
     return [

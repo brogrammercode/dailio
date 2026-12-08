@@ -27,7 +27,19 @@ const scopeNames = [
   "configuration.preview",
   "configuration.publish",
 ] as const;
-type RepresentativeScope = (typeof scopeNames)[number];
+export type RepresentativeScope = (typeof scopeNames)[number];
+
+export async function currentRepresentativeScopes(tx: BusinessTransaction) {
+  const grant = (
+    await tx.query<{ id: string; scopes: RepresentativeScope[] }>(
+      `SELECT id,scopes FROM op.representative_grants
+     WHERE business_id=$1 AND representative_user_id=$2
+       AND revoked_at IS NULL AND expires_at>clock_timestamp()`,
+      [tx.businessId, tx.actorId],
+    )
+  ).rows[0];
+  return grant;
+}
 
 function scopeList(value: unknown): RepresentativeScope[] {
   if (

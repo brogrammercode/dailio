@@ -52,24 +52,27 @@ export class ApplicationSessions {
     this.durations = { ...durations };
   }
 
-  async issue(userId: string): Promise<SessionTokens> {
+  async issue(userId: string, emailProof?: string): Promise<SessionTokens> {
     if (!isPlatformId(userId))
       throw new TypeError("Invalid verified user identifier");
+    if (emailProof !== undefined && !/^[a-f0-9]{64}$/.test(emailProof))
+      throw new TypeError("Invalid verified email proof");
     const access = newToken();
     const refresh = newToken();
     return withPostgresTransaction(this.pool, async (tx) => {
       await tx.query(lockUser, [userId]);
       const sessionId = await allocatePlatformId(tx);
       await tx.query(
-        `INSERT INTO op.sessions (id, user_id, access_digest, access_expires_at, expires_at)
+        `INSERT INTO op.sessions (id, user_id, access_digest, access_expires_at, expires_at, email_proof)
          VALUES ($1, $2, $3, statement_timestamp() + make_interval(secs => $4),
-                 statement_timestamp() + make_interval(secs => $5))`,
+                 statement_timestamp() + make_interval(secs => $5), $6)`,
         [
           sessionId,
           userId,
           access.digest,
           this.durations.accessSeconds,
           this.durations.sessionSeconds,
+          emailProof ?? null,
         ],
       );
       await tx.query(
@@ -82,17 +85,28 @@ export class ApplicationSessions {
 
   async authenticate(
     accessToken: unknown,
-  ): Promise<{ sessionId: string; userId: string } | undefined> {
+  ): Promise<
+    { sessionId: string; userId: string; emailProof?: string } | undefined
+  > {
     const digest = tokenDigest(accessToken);
     if (!digest) return;
-    const result = await this.pool.query<{ id: string; user_id: string }>(
-      `SELECT id, user_id FROM op.sessions
+    const result = await this.pool.query<{
+      id: string;
+      user_id: string;
+      email_proof: string | null;
+    }>(
+      `SELECT id, user_id, email_proof FROM op.sessions
        WHERE access_digest = $1 AND revoked_at IS NULL
          AND access_expires_at > clock_timestamp() AND expires_at > clock_timestamp()`,
       [digest],
     );
     const session = result.rows[0];
-    if (session) return { sessionId: session.id, userId: session.user_id };
+    if (session)
+      return {
+        sessionId: session.id,
+        userId: session.user_id,
+        ...(session.email_proof ? { emailProof: session.email_proof } : {}),
+      };
   }
 
   async rotate(refreshToken: unknown): Promise<SessionTokens | undefined> {

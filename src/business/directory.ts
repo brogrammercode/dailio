@@ -54,6 +54,61 @@ export function normalizeDirectoryEmail(value: unknown): string {
   return email;
 }
 
+// The customer channel supplies a proof from the verified browser session.
+// Prefer a stable existing link. An email can create a link only when unique.
+export async function associateDirectoryPerson(
+  tx: BusinessTransaction,
+  identity: { email: string } | { emailProof?: string; targetId?: string },
+): Promise<PersonMatch> {
+  await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+    "op:directory:" + tx.businessId,
+  ]);
+  const qr = !("email" in identity);
+  const email = qr ? (identity.emailProof ?? null) : identity.email;
+  const candidates = (
+    await tx.query<{
+      id: string;
+      user_id: string | null;
+      blocked_at: Date | null;
+    }>(
+      `SELECT id,user_id,blocked_at FROM op.business_people
+       WHERE business_id=$1 AND archived_at IS NULL AND (user_id=$3 OR
+         (CASE WHEN $4::boolean THEN encode(sha256(convert_to(intended_email,'UTF8')),'hex') ELSE intended_email END)=$2)
+       ORDER BY CASE WHEN $4::boolean AND user_id=$3 THEN 0 ELSE 1 END,id LIMIT 2`,
+      [tx.businessId, email, tx.actorId, qr],
+    )
+  ).rows;
+  const linked = qr
+    ? candidates.find((row) => row.user_id === tx.actorId)
+    : undefined;
+  const candidate = linked ?? candidates[0];
+  if (!candidate) return { status: "no-match" };
+  if (qr && identity.targetId && candidate.id !== identity.targetId)
+    return { status: "no-match" };
+  if (
+    (!linked && candidates.length !== 1) ||
+    candidate.blocked_at ||
+    (candidate.user_id && candidate.user_id !== tx.actorId)
+  )
+    return { status: "review-required" };
+  if (qr) {
+    const capacity = await tx.query(
+      "SELECT 1 FROM op.person_capacities WHERE business_id=$1 AND entity_id=$2 AND capacity='customer' AND active",
+      [tx.businessId, candidate.id],
+    );
+    if (capacity.rowCount !== 1) return { status: "no-match" };
+  }
+  if (candidate.user_id === null) {
+    const changed = await tx.query(
+      "UPDATE op.business_people SET user_id=$3 WHERE business_id=$1 AND id=$2 AND user_id IS NULL",
+      [tx.businessId, candidate.id, tx.actorId],
+    );
+    if (changed.rowCount !== 1) return { status: "review-required" };
+    await auditDirectory(tx, "person_linked", candidate.id);
+  }
+  return { status: "linked", personId: candidate.id };
+}
+
 function requireId(value: unknown): string {
   if (!isPlatformId(value)) throw new DirectoryRejected();
   return value;
@@ -146,41 +201,9 @@ export class BusinessDirectory {
       allowedCallers: scopedSelfCallers,
     });
     const email = normalizeDirectoryEmail(verifiedEmail);
-    return withBusinessTransaction(this.pool, access, async (tx) => {
-      await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
-        "op:directory:" + tx.businessId,
-      ]);
-      const candidates = (
-        await tx.query<{
-          id: string;
-          user_id: string | null;
-          blocked_at: Date | null;
-        }>(
-          `SELECT id, user_id, blocked_at FROM op.business_people
-         WHERE business_id = $1 AND archived_at IS NULL AND (intended_email = $2 OR user_id = $3)
-         ORDER BY id LIMIT 2`,
-          [tx.businessId, email, tx.actorId],
-        )
-      ).rows;
-      const candidate = candidates[0];
-      if (!candidate) return { status: "no-match" };
-      if (
-        candidates.length !== 1 ||
-        candidate.blocked_at ||
-        (candidate.user_id && candidate.user_id !== tx.actorId)
-      ) {
-        return { status: "review-required" };
-      }
-      if (candidate.user_id === null) {
-        const changed = await tx.query(
-          "UPDATE op.business_people SET user_id = $3 WHERE business_id = $1 AND id = $2 AND user_id IS NULL",
-          [tx.businessId, candidate.id, tx.actorId],
-        );
-        if (changed.rowCount !== 1) return { status: "review-required" };
-        await auditDirectory(tx, "person_linked", candidate.id);
-      }
-      return { status: "linked", personId: candidate.id };
-    });
+    return withBusinessTransaction(this.pool, access, (tx) =>
+      associateDirectoryPerson(tx, { email }),
+    );
   }
 
   async createCompany(

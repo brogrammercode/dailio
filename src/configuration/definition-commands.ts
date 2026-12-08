@@ -23,7 +23,8 @@ export const definitionCommands: readonly ProtectedCommand[] = fieldChanges.map(
     permission,
     resourceKind: configurationResourceKind,
     requiresRecord: true,
-    allowedCallers: ["operator"],
+    allowedCallers: ["operator", "representative"],
+    representativeScope: "configuration.edit-draft",
     loadRecord: loadModule,
     authorizationFields(input) {
       return [String(input.fieldId)];

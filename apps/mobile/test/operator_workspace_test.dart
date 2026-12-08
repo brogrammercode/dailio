@@ -71,6 +71,7 @@ void main() {
               'commandId': 'workflow.task.claim@1',
               'action': 'claim',
               'expectedVersion': 2,
+              'inputSchema': <String, Object>{},
               'dueAt': '2026-12-09T12:00:00Z',
             },
           ],

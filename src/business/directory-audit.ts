@@ -23,6 +23,8 @@ export type DirectoryEvent =
   | "representative_granted"
   | "representative_expired"
   | "representative_renewed"
+  | "customer_form_released"
+  | "customer_form_submitted"
   | "representative_revoked";
 
 export async function auditDirectory(

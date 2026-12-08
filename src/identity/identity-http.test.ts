@@ -1,4 +1,4 @@
-﻿/// <reference types="emscripten" />
+/// <reference types="emscripten" />
 import { deepStrictEqual, equal, match, ok } from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import type { AddressInfo, Server } from "node:net";
@@ -30,7 +30,7 @@ test("browser and mobile identity routes use isolated credential transports and 
     );
     CREATE TABLE op.sessions (
       id text PRIMARY KEY, user_id text NOT NULL REFERENCES op.users(id), access_digest text NOT NULL UNIQUE,
-      access_expires_at timestamptz NOT NULL, expires_at timestamptz NOT NULL, revoked_at timestamptz
+      email_proof text, access_expires_at timestamptz NOT NULL, expires_at timestamptz NOT NULL, revoked_at timestamptz
     );
     CREATE TABLE op.session_refresh_tokens (
       digest text PRIMARY KEY, session_id text NOT NULL REFERENCES op.sessions(id), used_at timestamptz

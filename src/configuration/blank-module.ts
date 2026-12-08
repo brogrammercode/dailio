@@ -27,7 +27,8 @@ export const blankModuleCommand: ProtectedCommand = {
   permission: "configuration.modules.create",
   resourceKind: configurationResourceKind,
   requiresRecord: false,
-  allowedCallers: ["operator"],
+  allowedCallers: ["operator", "representative"],
+  representativeScope: "configuration.edit-draft",
   parse(raw) {
     const input = objectInput(raw);
     const { label, recordTypeLabel, fields, stages = [] } = input;

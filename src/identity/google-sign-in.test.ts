@@ -72,7 +72,8 @@ test("Google intent consumption and global identity binding use the real pg repo
   equal(successes.length, 1);
   ok(successes[0]);
   const account = successes[0].value;
-  deepStrictEqual(Object.keys(account), ["userId"]);
+  deepStrictEqual(Object.keys(account), ["userId", "emailProof"]);
+  equal(account.emailProof?.length, 64);
   await rejects(
     signIn.finish(intent.state, binding, intent.nonce),
     InvalidGoogleIdentity,

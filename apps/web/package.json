@@ -1,0 +1,22 @@
+{
+  "name": "@dailio/op-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc --noEmit && vite build",
+    "test": "npm run build && npm --prefix ../.. run build && node --test --test-concurrency=2 test/*.test.mjs"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.2.3",
+    "playwright-core": "1.65.2",
+    "typescript": "6.0.3",
+    "vite": "8.4.2"
+  }
+}
