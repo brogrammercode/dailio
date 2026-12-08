@@ -5,8 +5,8 @@
 - **Branch** `OP` in the separate `gym-OP` worktree.
 - **Existing application** `main` at `0786222`, pushed before the clean branch.
 - **Clean baseline** `b8d3309`, with only `ARCHITECTURE.md` inherited.
-- **Current checkpoint** P3-18 verified. Scoped workspace projects eligible inbox tasks with current server action and version, private actor drafts, and independent partial failures. Flutter tests passed loading, forbidden, pending, confirmation and autosave. Loopback tests denied foreign and stale actions, denied unauthorized field clears, and verified idempotent saves, explicit clears, and partial reads with synthetic data. File attachment and operational Submit follow their own contracts.
-- **Next task** P3-17 finish the Android shell device suite, then P3-19 implement permanent QR purpose resolution and same-session continuation.
+- **Current checkpoint** P3-17 verified. Verified the localized Android shell, active Business switching, unsaved-draft confirmation, revoked affordances, offline read-only state and sign-out on the API 37 emulator. The native vault wrote, read and removed a synthetic refresh secret, and the native Google bridge rejected missing configuration. Scoped API and host session tests also passed. Configured iOS Keychain entitlements. Live Google sign-in and iOS build/device verification remain open.
+- **Next task** P3-19 build the React customer QR channel. Resolve a permanent opaque purpose on the server, reuse a valid browser session, preserve the continuation on explicit account switch, then verify mobile and desktop access and changed IDs.
 - **Authority** [Target architecture](ARCHITECTURE.md), sections 13–15. Legacy `CONTEXT.md` is preserved on `main`.
 - **Current limit** No legacy data migration, OP schema execution, live credentials, provisioning or deployment. Local verification used disposable in-memory and loopback PostgreSQL fixtures.
 
@@ -698,13 +698,13 @@ Deliver a publishable configured module and a secure customer QR journey.
 - 📎 **Evidence** AC-20 and AC-21.
 - 📍 **Checkpoint** Verified protected intent creation, server-resolved approval policy, separate authorized vote, exact input/version/step binding, stale lease denial and one durable execution receipt. Added scoped timelines and audited retry of exhausted transient work with a fresh retry allowance and monotonic claim generation. Tests denied uncertain external retries and foreign access and preserved one effect after acknowledgement retry. Live workflow publication and provider reconciliation remain separate.
 
-### 🔹 P3-17 · Build Flutter app shell
+### ✅ P3-17 · Build Flutter app shell
 
-- [ ] 🛠️ Localized auth, active Business, permission-aware navigation and safe stale state.
+- [x] 🛠️ Localized auth, active Business, permission-aware navigation and safe stale state.
 - 🔗 **Order** After the relevant outputs of P3-16 are available.
 - 🧪 **Verify** Use Android or iOS test targets and verify Business cache separation.
 - 📎 **Evidence** AC-07 and AC-15.
-- 📍 **Checkpoint** Verified the Operator API scope and navigation contract with non-bypass synthetic PostgreSQL roles. Flutter now has secure refresh storage, nonce-bound Google bridges, a localized shell, Business switching and stale read-only presentation. The Android emulator is booted and its device suite is building.
+- 📍 **Checkpoint** Verified the localized Android shell, active Business switching, unsaved-draft confirmation, revoked affordances, offline read-only state and sign-out on the API 37 emulator. The native vault wrote, read and removed a synthetic refresh secret, and the native Google bridge rejected missing configuration. Scoped API and host session tests also passed. Configured iOS Keychain entitlements. Live Google sign-in and iOS build/device verification remain open.
 
 ### ✅ P3-18 · Build Flutter operator workspace
 
@@ -1210,3 +1210,5 @@ Keep later work behind the owner's current scope.
 - 2026-12-08 · P3-17 · Verified the Operator API scope and navigation contract with non-bypass synthetic PostgreSQL roles. Flutter now has secure refresh storage, nonce-bound Google bridges, a localized shell, Business switching and stale read-only presentation. The Android emulator is booted and its device suite is building.
 - 2026-12-08 · P3-18 · Building scoped workspace sections for private drafts and eligible workflow tasks, with server-derived actions and independent unavailable states. Android shell verification is running in parallel.
 - 2026-12-08 · P3-18 · Scoped workspace projects eligible inbox tasks with current server action and version, private actor drafts, and independent partial failures. Flutter tests passed loading, forbidden, pending, confirmation and autosave. Loopback tests denied foreign and stale actions, denied unauthorized field clears, and verified idempotent saves, explicit clears, and partial reads with synthetic data. File attachment and operational Submit follow their own contracts.
+- 2026-12-08 · P3-17 · Operator API, Android debug build, Flutter host tests and the Android native vault and Google bridge configuration rejection passed. Android killed the app during the Business switching device test under guest memory pressure. Retrying on a cold emulator with a more guest RAM. The API rerun passed all 54 cases, and the Flutter host suite passed all 7.
+- 2026-12-08 · P3-17 · Verified the localized Android shell, active Business switching, unsaved-draft confirmation, revoked affordances, offline read-only state and sign-out on the API 37 emulator. The native vault wrote, read and removed a synthetic refresh secret, and the native Google bridge rejected missing configuration. Scoped API and host session tests also passed. Configured iOS Keychain entitlements. Live Google sign-in and iOS build/device verification remain open.

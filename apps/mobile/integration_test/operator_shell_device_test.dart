@@ -122,7 +122,7 @@ void main() {
       expect(find.text('Staff Workshop'), findsOneWidget);
       await tester.tap(find.text('हिन्दी'));
       await tester.pumpAndSettle();
-      expect(find.text('कार्यस्थल'), findsOneWidget);
+      expect(find.text('बिज़नेस बदलें'), findsOneWidget);
       await tester.tap(find.byTooltip('साइन आउट करें'));
       await tester.pumpAndSettle();
       expect(find.text('Staff Workshop'), findsNothing);
