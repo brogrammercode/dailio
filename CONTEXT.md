@@ -44,6 +44,8 @@ Read this file before making any product, database, API, authorization, UI, work
 
 **OORG follow-up review (2026-12-07):** After the owner completed section 14 and pointed to the established DAILIO file-answer convention, apply the recommendations for QF-049 through QF-078 under delegation; all 30 fields were blank. The resulting requirements and deferrals are in `ARCHITECTURE.md` section 13 and ADR-190 through ADR-194. A written override takes precedence. The review conveys architecture decisions only.
 
+**Revised OORG follow-up review (2026-12-08):** The owner confirmed section 15 review was complete. All 12 answer fields were blank, so QF-079 through QF-090 use their recommendations under the DAILIO convention. The effective target contracts, deferrals and acceptance criteria are in `ARCHITECTURE.md` section 13 and ADR-195 through ADR-198.
+
 - **REQUIRED** — confirmed product behavior or engineering/security safeguard.
 - **DEFAULT** — use this behavior unless a later explicit product decision changes it.
 - **OPEN** — needs product confirmation before irreversible/high-impact behavior.
@@ -1686,6 +1688,8 @@ For every protected request:
 
 ## 17. Domain Data Model
 
+**Target custom stages and historical links (QF-081/087):** Support configurable stages on custom records. Protected domain substates and configurable action blocking inside protected domains are deferred. Record Business-scoped source, target and purpose links transactionally for confirmed receipts, allocations, reversals and corrections. Protect historical links from ordinary relationship edits and authorize both endpoints before exposing them. Generic line-level quantity lineage is deferred. See `ARCHITECTURE.md` sections 13.3–13.4.
+
 **Target closure design defaults (2026-12-07):** QF-001 through QF-012 in `ARCHITECTURE.md` section 12 specify the initial typed field/link/calculation palette, Business-scoped constraints, relational/validated-JSONB boundaries, target one-open-attendance-session per Business person, explicit subscription/financial commands, team task completion and custom ongoing-state mapping. These are selected under file-answer delegation while answer fields remain blank; written owner answers override them. No schema or live data is changed by this design selection.
 
 Logical model only. Adapt names to repository conventions without changing ownership/invariants.
@@ -1784,6 +1788,8 @@ Tenant-owned mutable entities generally include:
 
 ## 18. API Contract Guidelines
 
+**Target caller, approval and view contracts (QF-079/080/088/089):** Declare and verify the allowed entry points for protected commands exposed to the builder or background jobs. Bind pre-execution approval, where supported, to exact command input, expected version and scoped intent; revalidate live state and apply once under eligible authority. Compose views through authorized module queries and identify partial or stale results. Provide versioned action availability and safe blocker reasons for configurable mobile/QR detail views; each command still requires fresh server validation. See `ARCHITECTURE.md` sections 13.5, 13.6 and 13.8.
+
 **Target builder, receipt and bulk contracts (QF-051, QF-055–060, QF-067/068):** Expose typed commands and permissions, authorized dependency usage and draft diffs. Enforce complexity limits and verify consequential changes with saved synthetic cases. Published paths must resolve declared obligations or leave explicit handoffs; unresolved work still blocks affected publication. Keep typed conditions, snapshots and independent template copies. Mandatory second-person publication, general effective-dated decision tables and template upgrades are deferred. Large imports/exports use scoped resumable jobs with recorded outcomes, safe retry and download-time authorization. Confirmed receipts use stable Business-scoped display numbers and retain issued data/presentation versions. See `ARCHITECTURE.md` sections 13.4, 13.6 and 13.8.
 
 **Target closure contract defaults (2026-12-07):** Apply effective QF-013 through QF-018 in `ARCHITECTURE.md` section 12: explicit domain command contracts, safe typed errors, scoped persistent idempotency with request hashes, expected-version edit conflicts, authorized stable query/export contracts and versioned client/configuration compatibility. Defaults are selected under file-answer delegation, not claims of implemented APIs.
@@ -1863,6 +1869,8 @@ Do not accept arbitrary lifecycle state through generic PATCH when transition bu
 
 ## 19. Security, Privacy and Sensitive Data
 
+**Target proof scope (QF-090):** Reuse private media and verification primitives only for approved launch flows. A general proof engine is deferred. Later short-lived challenges require scoped Business, actor or recipient, record and action binding with attempt and consumption controls. Attendance policy and permanent QR entry retain their existing semantics. See `ARCHITECTURE.md` section 13.8.
+
 **Target session, field and ingress controls (QF-061, QF-063/064/066):** Revoke application sessions individually or for the global account; keep Business access revocation distinct and preserve eligible run continuation. Protect refresh rotation and reuse where refresh tokens are used. Classify standard/custom fields and apply authorized masking/redaction across outputs and diagnostics. Bound request rates and payloads on public and provider entry points. Quarantine documents that need inspection and require validation before evidence acceptance or download. See `ARCHITECTURE.md` sections 13.5 and 13.8.
 
 ### 19.1 Authentication/session security
@@ -1912,6 +1920,8 @@ Salary structure and payslips are highly sensitive:
 ---
 
 ## 20. Background Jobs, Offline and Media
+
+**Target event, replay and worker claim contracts (QF-082–084):** Expose only declared versioned Business events to the builder and enforce schema compatibility and access to referenced records independently. Separate cached response replay from durable consequential effect deduplication. Accept updates only from the current unexpired worker claim, retain logical effect identity across attempts, and reconcile uncertain external consequences before repeat dispatch. See `ARCHITECTURE.md` sections 13.5 and 13.7.
 
 **Target workflow and delivery controls (QF-049/050, QF-052–054, QF-069–071, QF-075):** Correlate event waits within the Business using declared keys and durable bounded early-event handling, deduplication and timeouts. Validate trigger dependencies, reject automatic recursion and limit fan-out and iteration. Use fair, bounded PostgreSQL job claiming and authorized run timelines with safe recovery controls. Show scoped provider health and observe preferences for optional reminders while preserving mandatory notices. Manual step skip, bulk workflow backfill, public partner interfaces, and quiet hours/digests are deferred. See `ARCHITECTURE.md` section 13.7.
 
@@ -2082,6 +2092,8 @@ Metrics: request errors/latency, auth failures, attendance punch failures, evide
 ---
 
 ## 23. Recommended Technical Baseline
+
+**Target module contracts and activation (QF-085/086):** Use declared module interfaces and check private imports and undeclared cycles. Put atomic cross-module operations in one PostgreSQL transaction and use typed outbox handoffs for recoverable asynchronous operations. Activation checks dependencies, configuration, entitlement and mandatory provider readiness before exposing new work. Retain authorized recovery and the dependency/publication gates for disablement. See `ARCHITECTURE.md` section 13.2.
 
 **Target closure connection defaults (2026-12-07):** Effective QF-031 through QF-036 in `ARCHITECTURE.md` section 12 select a dedicated platform-controlled Gmail SMTP sender initially, preferably separately authorized XOAUTH2 with eligible app-password alternative subject to policy, provider-supported Business merchant connections, quota/revocation handling, exact region verification before provisioning and isolated secret/event environments. Keep private mailbox addresses and credentials out of repository documentation. No account, paid service, provider access or deployment is provisioned by these defaults.
 
@@ -2700,6 +2712,7 @@ A feature is complete only when all applicable items are true:
 | 2026-12-07 | Consolidate remaining closure questions in ARCHITECTURE.md with owner-answer precedence and recommended defaults for blank answers. | Explicit file-answer delegation; effective QF-001 through QF-048 defaults recorded by domain, with policy/feasibility holds and execution deferrals preserved. |
 | 2026-12-07 | Complete the 48-question file review and consolidate the discovery architecture baseline in ARCHITECTURE.md section 13. | QF-046 explicit owner instruction requires discussion of unmet requirements before changing course; other 47 recommendations apply under delegation. Production/policy holds remain DEP-01 through DEP-08; no execution or migration authorized. |
 | 2026-12-07 | Reconcile the 30 OORG follow-up questions after owner review. Apply their recommendations and deferrals under file-answer delegation. | QF-049 through QF-078 had blank answer fields. ADR-190 through ADR-194 and AC-13 through AC-19 capture the effective workflow, builder, security, integration and pilot contracts. Existing production and migration gates still apply. |
+| 2026-12-08 | Close the revised OORG follow-up review and apply the 12 recommendations and deferrals under file-answer delegation. | QF-079 through QF-090 had blank answer fields. ADR-195 through ADR-198 and AC-20 through AC-24 record the command, workflow, module and client contracts. Phase 1 design and feasibility remain next. |
 | 2026-12-07 | Maintain change history in every module and archive normal deletions with restoration. | Explicit product owner decisions; audit privacy, restore validation, and domain integrity remain mandatory. |
 | 2026-12-07 | Keep platform app branding while allowing business logos, colors, and customer appearance. | Explicit product owner branding direction within the shared platform. |
 | 2026-12-07 | Use five-to-six-question batches with concise recommendations and adopt recommendations for omitted answers. | Explicit discovery-format update and delegated authority for unanswered items in subsequent replies; no time-based approval or production-execution authority. |

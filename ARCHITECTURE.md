@@ -2,9 +2,9 @@
 
 ## Resume Here
 
-**Checkpoint: 2026-12-07 · Phase 0 complete · Resume at Phase 1**
+**Checkpoint: 2026-12-08 · Phase 0 complete · Resume at Phase 1**
 
-Discovery and the OORG follow-up review are recorded. Section 13 is the effective target baseline, including ADR-190 through ADR-194 and AC-01 through AC-19. The existing application remains on its current operational baseline. Phase 1 engineering design and feasibility evidence are the next deliverables.
+Discovery and both OORG follow-up reviews are recorded. Section 13 is the effective target baseline, including ADR-190 through ADR-198 and AC-01 through AC-24. The existing application remains on its current operational baseline. Phase 1 engineering design and feasibility evidence are the next deliverables.
 
 **Next work when authorized**
 
@@ -22,7 +22,7 @@ Discovery and the OORG follow-up review are recorded. Section 13 is the effectiv
 | Attribute              | Value                                                                                                                 |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | Status                 | Discovery complete; architecture baseline recorded; implementation and production readiness subject to explicit gates |
-| Last updated           | 2026-12-07                                                                                                            |
+| Last updated           | 2026-12-08                                                                                                            |
 | Purpose                | Formal target architecture baseline and decision history for the platform redesign                                    |
 | Decision authority     | Product owner confirmation during the architecture discussion                                                         |
 | Existing specification | `CONTEXT.md`                                                                                                          |
@@ -31,7 +31,7 @@ Discovery and the OORG follow-up review are recorded. Section 13 is the effectiv
 
 Reconsider the application system comprehensively through iterative product and architecture discussions. Maintain this document in a formal format as the discussion progresses toward an approved target architecture.
 
-**Reading order:** Start with section 13, the final discovery baseline, and its production/policy dependency register. Section 12 preserves all 48 closure questions and owner-answer fields. Section 14 contains separate follow-up questions from the OORG architecture comparison. Sections 10 and 11 provide supporting design/readiness detail; sections 4 through 9 retain decision evolution and historical discovery assessments. Later effective decisions supersede earlier open/proposed wording. Production readiness is not implied by discovery closure.
+**Reading order:** Start with section 13, the final discovery baseline, and its production/policy dependency register. Section 12 preserves the 48 closure questions and owner-answer fields. Sections 14 and 15 record both completed OORG reviews. Sections 10 and 11 provide supporting design detail, and sections 4 through 9 retain decision history. Later effective decisions supersede earlier proposals.
 
 ## 3. Decision Governance
 
@@ -911,6 +911,10 @@ Sources: [Netlify web-app FAQ](https://www.netlify.com/solutions/web-application
 | ADR-192 | 2026-12-07 | Selected under file-answer delegation | Support session revocation and configurable separation of approval duties; protect pending files, sensitive fields and public/provider endpoints. Defer staff access to operational records for support. | QF-061 through QF-066. |
 | ADR-193 | 2026-12-07 | Selected under file-answer delegation | Support resumable imports/exports, stable receipts, provider health and notification preferences. Prove isolated Business recovery; defer live replacement and public partner interfaces. | QF-067 through QF-072. |
 | ADR-194 | 2026-12-07 | Selected under file-answer delegation | Require release compatibility, scoped rollout and safe pause, fair job execution, operational response, failure tests, and accessibility and device checks. | QF-073 through QF-078. |
+| ADR-195 | 2026-12-08 | Selected under file-answer delegation | Declare allowed command entry points, hold supported command intents for approval, and limit configurable stages to custom records at launch. | QF-079 through QF-081. |
+| ADR-196 | 2026-12-08 | Selected under file-answer delegation | Publish versioned builder events, retain consequential effect identities beyond response expiry, and reject updates from expired or superseded worker claims. | QF-082 through QF-084. |
+| ADR-197 | 2026-12-08 | Selected under file-answer delegation | Enforce module contracts and activation readiness. Record typed links for confirmed receipts, allocations, reversals and corrections. | QF-085 through QF-087. |
+| ADR-198 | 2026-12-08 | Selected under file-answer delegation | Report partial and stale composed views, provide versioned server-derived action availability, and defer a general proof engine. | QF-088 through QF-090. |
 
 ### 5.1 Recommendation Batch Outcomes
 
@@ -1434,6 +1438,8 @@ Earlier questions are classified below against the final baseline. Closed archit
 | 2026-12-07 | Added the complete 48-question closure questionnaire in eight groups of six with editable answers, explicit recommendation delegation, coverage mapping and preserved production/policy holds.                                                                               |
 | 2026-12-07 | Reviewed all 48 file answers, preserved QF-046 verbatim, consolidated section 13, reconciled the 36 discovery questions and closed discovery with explicit production/policy gates.                                                                                          |
 | 2026-12-07 | Applied the 30 OORG follow-up recommendations under the standing file-answer delegation after the owner completed review. Integrated the contracts, deferrals and pilot checks into section 13. |
+| 2026-12-08 | Compared the revised OORG PDF against sections 13–14 and added 12 focused questions in section 15 for owner review. |
+| 2026-12-08 | Applied QF-079 through QF-090 under the DAILIO file-answer convention. Updated the target contracts, acceptance matrix, and Phase 1 handoff. |
 
 ## 8. Pending Discovery Recommendations
 
@@ -2060,7 +2066,7 @@ All 48 questions are accounted for. No further broad discovery questions remain;
 
 **Status:** Product/architecture discovery closed on 2026-12-07. This is the baseline for detailed engineering design; it is not a declaration of implemented behavior, provider eligibility or production readiness.
 
-**Decision provenance:** Forty-seven original closure questions and all 30 OORG follow-up questions use recommendations selected under file-answer delegation. QF-046 has the owner's explicit instruction to discuss any unmet requirement or constraint before changing course. Sections 12 and 14 preserve the questionnaire answer fields. Subsequent written changes must update this baseline and the Decision Log.
+**Decision provenance:** Forty-seven original closure questions and all 42 OORG follow-up questions use recommendations selected under file-answer delegation. QF-046 has the owner's explicit instruction to discuss any unmet requirement or constraint before changing course. Sections 12, 14 and 15 preserve the questionnaire answer fields. Subsequent written changes must update this baseline and the Decision Log.
 
 **Precedence:** Latest explicit owner decision, then effective delegated questionnaire answer, then the consolidated baseline. Sections 4 through 9 retain discovery history; earlier open/proposed wording does not reopen matters resolved here. Unresolved validation/policy holds are listed in section 13.10 rather than disguised as completed work.
 
@@ -2077,6 +2083,10 @@ Native NestJS modules separate identity, Business/directory, authorization, conf
 Use Neon PostgreSQL, a PostgreSQL transactional outbox and durable task tables. API and worker responsibilities share domain contracts without requiring independent microservices, Redis or an external event bus. Cloudinary is the initial replaceable media provider; FCM, Gmail SMTP and Razorpay are selected adapters. Vercel-only/free remains a constraint with unresolved commercial/runtime feasibility.
 
 A domain module owns its state transitions, invariants and posting commands. The generic record/workflow runtime calls those contracts and cannot edit protected financial or evidence fields directly. Committed changes, required audit and outbox intent share a transaction. Read models/search/export apply the same Business/resource/field authorization as ordinary reads.
+
+Modules communicate through declared exported contracts. Check private imports and undeclared dependency cycles in CI with existing tooling where practical. An explicit orchestration service uses one PostgreSQL transaction for cross-module changes that must commit together. Recoverable handoffs use typed commands and the durable outbox. Phase 1 identifies the owning module and shared invariants for attendance, subscriptions and payments.
+
+Module activation with prerequisites validates required modules, published configuration, entitlements and mandatory provider setup. Make setup steps safe to retry and report progress or recovery to authorized users. New work remains unavailable until readiness is verified and active state is committed. Disablement remains subject to dependency, publication and ongoing-work checks.
 
 ### 13.3 Logical Data Model and Invariants
 
@@ -2096,6 +2106,8 @@ All platform primary IDs are server-generated strings: epoch milliseconds plus u
 Store timestamps in UTC, date-only values as local dates and Business IANA timezone separately. Launch defaults to Asia/Kolkata. INR is the initial currency; money is integer minor units. Calculations use typed exact arithmetic and explicit validated rounding, never browser floating-point truth for postings.
 
 Protected invariants use relational constraints and transactions; configurable values may use validated JSONB. Cross-Business relationships are invalid even when a caller owns both businesses. Enforce explicit scoped SQL plus transaction-local verified Business context and RLS with non-bypass runtime roles. Select indexes from actual scoped query patterns.
+
+Commands that create confirmed receipts, allocations, reversals or corrections write a typed historical link in the owning transaction. Store the Business, source, target and purpose and show linked records only within current access. Ordinary relationship edits cannot rewrite these links. Generic line-level quantity lineage is deferred until a fulfillment or stock use case requires it.
 
 ### 13.4 No-Code Builder and Publication Contract
 
@@ -2119,6 +2131,8 @@ Expose the typed command catalog with accepted inputs and required permissions, 
 
 Before publishing a consequential workflow change affecting access, attendance, approvals, subscriptions or payments, run saved synthetic cases with expected success, denial and important failure outcomes. Use a test clock and simulated providers where relevant. Validate reachable paths and command outcomes: each declared obligation must close via a supported command or transfer through an explicit, visible human handoff. Unresolved obligations still count as ongoing work. The launch builder uses typed conditions and existing domain snapshots. Mandatory second-person publication review, general effective-dated decision tables and selective template upgrades remain deferred. Applied templates stay independent.
 
+Support configurable stages for custom records. Substates within protected domains and configured blocking of protected actions are deferred until a concrete workflow requires them. Any future rules can narrow supported actions while domain commands retain control of authoritative states and transitions.
+
 ### 13.5 Authorization and Command Execution Contract
 
 RBAC grants combine with structured ABAC and default deny. Non-owner ABAC denial overrides an ordinary grant; protected OWNER has Business-scoped ALL without bypassing domain integrity, entitlements, publication gates or other tenants. Authorize records and fields independently, including linked records, calculations, reports, notifications and exports.
@@ -2134,6 +2148,10 @@ Each command specifies actor, Business/resource, required scope/field access, ty
 5. Return committed/pending state honestly; asynchronous delivery proceeds through durable dispatch.
 
 Persist idempotency by Business/command/actor-or-run context and request hash. Replay the committed result for the same logical request; reject conflicting reuse. Retry/resume retains effect identity. Separate provider-event deduplication prevents duplicate posting.
+
+Protected commands exposed to the builder or background runtime declare their allowed entry points, such as operator UI, customer QR, workflow, import or verified provider event. Derive the caller type from verified server context and validate it independently of actor, Business and resource authorization. Check workflow references at publication and enforce the same domain invariants for every allowed caller.
+
+Separate response replay retention from consequential effect deduplication. Set replay windows in Phase 1 using client, workflow and provider retry horizons. Preserve durable effect identity or uniqueness for protected effects across response expiry and recovery, and define a safe already-processed outcome for cases where the saved response is unavailable.
 
 Reject stale record/configuration writes with a conflict and explicit reload/compare/resubmission. Typed errors expose stable codes/message keys, authorized field errors and correlation IDs; never raw SQL/provider details or unauthorized resource existence. Stable scope-bound pagination and read/export filters apply consistently.
 
@@ -2156,17 +2174,23 @@ These define command boundaries and invariants, not every future specialist feat
 
 Published approval policies may exclude the initiating actor. Enforce the rule on assignment, claim, delegation, reassignment and approval, including delegated or represented-party actions. Flag configurations that cannot route to an eligible approver; if runtime eligibility changes, retain the task for authorized resolution.
 
+Commands that explicitly support pre-execution approval can persist a held intent with its exact input, expected version, Business scope and applicable authority snapshot. Approval binds to that intent. Input changes require a new request. On execution, use the eligible run's authority, verify current domain facts and the expected version, and apply the command once using its logical effect identity. Rejection closes the request and retains history. Conflicting state prevents execution even after approval, and approval alone has no financial effect.
+
 Confirmed receipts get a stable Business-scoped display number distinct from the platform record ID. Preserve the issued data and presentation version for reproduction, including after template edits. Idempotent issuance produces one number per receipt; corrections link to the original. Statutory invoice numbering requires its own policy review.
 
 ### 13.7 Durable Workflow, Delivery and Provider Contract
 
 PostgreSQL tasks use transactional claims, bounded leases and expiry recovery. Persist original version/authority, inputs, statuses, outputs/checkpoints, attempt counters, waits/dependencies and effect keys. Redelivery is possible; use domain/provider idempotency and reconciliation rather than asserting exactly-once effects.
 
+Condition heartbeats, checkpoints and completion on the unexpired current PostgreSQL claim attempt. A superseded worker cannot advance the run. Retain one logical effect identity across claims. If the domain commit succeeded before acknowledgement, recover its saved result where available or reconcile the recorded effect. Reconcile uncertain external effects before any repeat dispatch.
+
 Independent eligible steps may run concurrently. Persist schedules/occurrence keys and calendar/missed-run choices. Use durable waits, not sleeping requests. Only transient eligible step failures retry automatically, with progressive delays/jitter and at most five retries after the initial attempt. Manual resume starts the approved fresh retry allowance for the failed step while preserving completed effects and logical effect identity.
 
 Uncertain consequential provider outcomes require reconciliation before retry. Unverifiable outcomes await authorized review as ongoing work. Authorized cancellation and compensation invoke explicit domain commands; no blind whole-run replay or deletion of completed postings.
 
 For event waits, correlate by verified Business, event type/version and declared record or workflow key. Persist eligible early matches within a bounded window. Match, record deduplication and advance the run atomically so event arrival and wait creation can race safely. Configure timeout or review outcomes. Validate trigger/child dependencies at publish time, reject automatic recursion, and bound runtime fan-out and iteration using event and run causation. Limit violations become visible incidents with completed effects intact.
+
+Only declared, versioned Business-scoped events can be used by the builder. Use minimal typed envelopes and authorized record references for sensitive details. Keep implementation events private, pin published definitions to compatible event versions, check consumers in CI and identify affected definitions before retiring a version. Event delivery grants no record access.
 
 Use bounded job chunks, per-Business concurrency limits and fair claims, with capacity for time-sensitive work. Provide an authorized Business-scoped run/job timeline before pilot showing wait state, attempts, safe errors and eligible resume, handoff or cancellation controls with reasons and audit. Manual step skip and bulk workflow backfill require separate review before introduction.
 
@@ -2182,6 +2206,10 @@ Expose authorized provider health per Business where applicable, including last 
 
 Specify representative setup/grants/desktop entry, Business creation/switching, blank/template builder, preview/publication, combined daily workspace/inbox, attendance, subscriptions/payments, customer QR continuation and acting-company selection. Every surface includes applicable loading/empty/failed/forbidden/stale/pending/success states, localization and accessible labels.
 
+Compose cross-module detail views through named, authorized module queries. Prefer scoped PostgreSQL reads and use derived projections where measurements justify them. Report known lag or partial availability, recheck access against current authority, and use authoritative domain state for consequential decisions. Unknown balances and payment states remain unknown.
+
+For configurable mobile and QR detail views, return server-derived action identifiers and input schemas with record and configuration versions. Include safe blocker reasons only for actions the user may see. Refresh the action list on conflict and independently reauthorize and revalidate every submitted command.
+
 English and Hindi launch with user selection and Business fallback. Common operational actions target three navigation/action taps from the relevant workspace, excluding required entry/evidence/confirmation. Consequential actions show relevant party/amount/state and explicit confirmation.
 
 Private online draft persistence is distinct from Save and operational Submit. Before Save files are local previews. After Save, upload and attach in parallel to the original Business/record, with Uploading/Failed/Retry state and idempotent attachment. Required validated evidence gates confirmation. Business switching resolves unsaved forms, isolates caches and never reassigns committed work/uploads.
@@ -2189,6 +2217,8 @@ Private online draft persistence is distinct from Save and operational Submit. B
 Images/previews use WebP and the approved 60/100 quality with validation and private sensitive originals/derivatives. Preserve documents/spreadsheets. Sensitive metadata is excluded where unnecessary. Media ready-state is server validated.
 
 Apply type/content and size limits and quarantine supported documents that require inspection. Keep them private and ineligible as evidence until required checks finish successfully; show inspection and failure status. If the launch stack cannot validate a required format, bring the constraint to the owner under QF-046.
+
+Share private media and verification primitives for approved launch flows. A general proof engine is deferred. Any later short-lived challenge must bind to the Business, intended actor or recipient, record and action, with bounded attempts and explicit consumption rules. Preserve the published attendance policy for each punch and the existing navigation-only meaning of permanent QR entry.
 
 Run large imports and exports as scoped, resumable jobs. Imports keep mapping preview and explicit commit; use typed commands, stable row keys and recorded row outcomes so retries skip committed effects. Declare partial-failure and atomicity behavior per operation. Reauthorize export generation and download, and expire generated artifacts.
 
@@ -2225,6 +2255,11 @@ The following are design-level walkthroughs and required implementation checks. 
 | AC-17 | Bulk job competes with due work; worker crashes around commit | Other Businesses and time-sensitive work make progress. Fault tests cover duplicated effects, uncertain payment and revoked queued authority. |
 | AC-18 | Supported client or workflow crosses a deployment and pilot pause | Compatible versions remain usable; pause stops new starts while eligible continuation and reconciliation work. |
 | AC-19 | Isolated Business extraction and pilot journey | Restore comparison detects missing evidence and cross-Business dependencies. Verify keyboard/screen-reader, touch, text scaling, contrast, Hindi/English and lower-end Android QR performance. |
+| AC-20 | Operator-only command invoked through import or workflow, or held intent changes after approval | Server rejects an unsupported entry point, unauthorized approval and stale intent. Supported unchanged intent executes once, and configured custom stages cannot change protected states. |
+| AC-21 | Worker is reclaimed after domain commit, or retry arrives after response expiry or restore | Expired claims cannot advance the run. Durable effect identity prevents repeats and uncertain external results require reconciliation. |
+| AC-22 | Builder selects an internal, incompatible or retired event version | Publish and CI checks catch invalid event references. Valid events remain scoped and cannot confer access to their referenced records. |
+| AC-23 | Activation fails partway or a cross-module posting cannot finish | New starts wait for readiness, retry leaves consistent activation state, atomic changes commit together, and authorized historical links survive relationship edits. |
+| AC-24 | Composed view is partial or a mobile/QR action becomes stale | Unavailable projections preserve unknown states, action data omits hidden dependencies, and server revalidation denies a stale or newly unauthorized submission. |
 
 Initial performance fixture: ten businesses, 100 concurrently active sessions platform-wide and one Business with 10,000 operational records; this is a synthetic test fixture, not a supported-capacity promise or subscription cap.
 
@@ -2248,6 +2283,8 @@ The ordering expresses dependencies, not a calendar commitment. Clients may proc
 
 In Phase 1, define supported client/contract windows, probe builder and scheduler limits and validate the inspection path for launch media formats. Phases 2–4 implement the applicable identity, workflow, integration and data controls. Use additive schema changes and resumable backfills, then remove old shapes only after supported consumers are compatible. Check APIs, events and published/in-flight configuration in CI; prove rollback or roll-forward paths that preserve business transactions.
 
+The Phase 1 design also identifies allowed caller types, held-intent eligibility, event contracts, response versus effect retention, and worker claim semantics. Document module readiness, atomic operations versus handoffs, and the client contracts for partial views and server-derived actions. Use AC-20 through AC-24 as implementation gates across Phases 2–5.
+
 Before the pilot, require an audited Business-scoped rollout and pause for high-impact capabilities independent of permissions and entitlements. Pause may stop new starts while eligible continuation, reconciliation and recovery proceed. Correlate API, worker and provider signals using safe identifiers; monitor errors, queue age, retry exhaustion, provider and backup failures. Assign incident response and document containment and recovery. Run synthetic smoke checks, fault scenarios and representative accessibility and device journeys. Set client experience thresholds from Phase 1 measurements and pilot goals.
 
 ### 13.10 Production and Policy Dependency Register
@@ -2260,7 +2297,7 @@ Before the pilot, require an audited Business-scoped rollout and pause for high-
 | DEP-04 | Retention/erasure and recovery proof            | Establish explicit category periods, holds, proof thresholds and reviewers before enabling purge/identity recovery. No inferred legal compliance or destructive automation.                       |
 | DEP-05 | Media backup and key recovery                   | Select a recoverable binary/key strategy and approved resources; database backups alone are insufficient.                                                                                         |
 | DEP-06 | Commercial terms                                | Numeric prices, entitlements/meters and grace terms require commercial review before billing activation.                                                                                          |
-| DEP-07 | Implementation validation                       | Build and run AC-01 through AC-19 and relevant negative/concurrency/recovery tests; validate launch file inspection, contract compatibility and the pilot controls before release. Approved targets require measured evidence. |
+| DEP-07 | Implementation validation                       | Build and run AC-01 through AC-24 and relevant negative, concurrency and recovery tests. Validate launch file inspection, contract compatibility and pilot controls before release. Approved targets require measured evidence. |
 | DEP-08 | Deferred migration/biometrics                   | Reopen only on explicit owner instruction; no implicit cutover or device selection.                                                                                                               |
 
 These dependencies do not require another broad discovery questionnaire. Resolve them at their stated engineering/policy/production gates, discussing any requirement that cannot be met before choosing an alternative.
@@ -2476,5 +2513,87 @@ Section 13 already defines acceptance scenarios, service targets and production 
 **QF-078. Should there be measurable accessibility and device checks for core operator and customer flows?**
 
 **Recommended:** Yes before the pilot. Check keyboard and screen-reader paths on the web, touch targets and text scaling on mobile, contrast with Business themes, and English/Hindi rendering. Measure initial QR load and common tasks on a representative lower-end Android device and constrained connection. Set thresholds from Phase 1 measurements and pilot goals. *OORG pp. 123–124, 128, 165–166.*
+
+**Product owner answer:**
+
+## 15. Follow-up Questions from the Revised OORG Architecture
+
+**Source:** *OORG platform architecture (2).pdf*, 178 pages. References use the PDF's page numbers. This pass focuses on behavior the revised document makes more explicit and engineering choices that remain open for our baseline. Paid hosting, separate process infrastructure, and the specialist-module catalogue are outside this review.
+
+**Status:** Reviewed and incorporated on 2026-12-08. The owner confirmed the review was complete. All 12 fields were blank at reconciliation, so their recommendations and deferrals apply under the DAILIO file-answer convention. See ADR-195 through ADR-198, section 13 and the `CONTEXT.md` Decision Log. The original answer fields are preserved for provenance.
+
+### Batch 1: Commands, publication and durable execution
+
+**QF-079. Should each protected command declare which entry points can invoke it?**
+
+**Recommended:** Yes for commands exposed to the builder or background runtime. Declare supported entry points such as interactive operator, customer QR, workflow, bulk import or verified provider event. The server derives the actual caller context and checks it independently of actor permission and Business scope. Validate command references before publication and route every allowed caller through the same domain invariants. Include a test for a command allowed on screen but unavailable to imports or workflows. *Revised OORG pp. 12–13, 21.*
+
+**Product owner answer:**
+
+**QF-080. Should the platform hold a proposed action for approval and execute it after approval?**
+
+**Recommended:** Yes for commands that explicitly support pre-execution approval, starting with selected consequential operations. Save the exact intent, input/version and scoped authority with the approval. Bind the approval to that intent and treat changed input as a new request. On execution, revalidate live state and the original scope under the ongoing-run rules, then execute idempotently. Rejection ends the request with its history intact. An approval by itself does not post a payment or override a conflict. *Revised OORG pp. 13, 21–22, 47.*
+
+**Product owner answer:**
+
+**QF-081. Should Businesses be able to add operational stages inside protected lifecycle states?**
+
+**Recommended:** Start with configurable stages for custom records. Defer custom substates or action blocking inside protected domains until a concrete workflow needs them. If introduced, keep authoritative states and transitions under the domain command, let configured rules only narrow supported actions, and enforce them through every entry point. A label or configurable stage cannot mark a payment confirmed or close attendance. *Revised OORG pp. 13, 18, 31.*
+
+**Product owner answer:**
+
+**QF-082. Should events available to the builder be explicitly published contracts?**
+
+**Recommended:** Yes. Declare which Business-scoped events may start or advance a configured workflow and pin those references to compatible event versions. Keep internal events unavailable to the builder. Publish typed, minimal envelopes and use authorized record references for sensitive details. Check consumers in CI and identify affected published definitions before retiring a version. An event's presence does not confer permission to read its records. *Revised OORG pp. 17, 23–24, 103.*
+
+**Product owner answer:**
+
+**QF-083. When can we expire a cached retry response, and what protection survives it?**
+
+**Recommended:** Separate the response replay window from the lifetime of consequential effect deduplication. Size replay retention for client, workflow and provider retry horizons. Preserve durable uniqueness or effect identity for financial postings, receipts and other protected commands as required by their history and recovery policies. An expired response must not make the same effect executable again. Test retry after expiry and isolated restore. Select retention periods during detailed design. *Revised OORG pp. 13, 23–24, 103.*
+
+**Product owner answer:**
+
+**QF-084. Should a worker whose lease expired be prevented from acknowledging or advancing a run?**
+
+**Recommended:** Yes. Tie heartbeats, checkpoint updates and completion to the current PostgreSQL claim attempt; an older attempt cannot advance the run after reclaim. Keep one stable logical effect identity across attempts. If the domain effect committed before acknowledgement, recover its saved result. Reconcile uncertain external effects before another attempt can send them. Cover delayed completion and reclaim while the original worker is still running. *Revised OORG pp. 19, 21, 23–24, 103–104.*
+
+**Product owner answer:**
+
+### Batch 2: Module integration and operational experience
+
+**QF-085. Should we enforce module boundaries and distinguish atomic cross-module operations from asynchronous handoffs?**
+
+**Recommended:** Yes in the NestJS monolith. Define exported contracts and check that modules avoid private imports and undeclared dependency cycles using the existing tooling where practical. Use an explicit orchestration service and one PostgreSQL transaction for effects that must commit together. Use a durable outbox and typed commands for recoverable handoffs. Document the owning module and invariants for representative attendance, subscription and payment flows. *Revised OORG pp. 14–17, 102–103.*
+
+**Product owner answer:**
+
+**QF-086. Should module activation have a readiness check before new work can start?**
+
+**Recommended:** Yes where activation has prerequisites. Validate required modules, configuration, entitlements and any mandatory provider setup. Keep new work unavailable during incomplete activation and expose authorized progress or recovery information. Make setup steps safe to retry and expose the active state only when required setup is ready. Preserve the established dependency, publication and ongoing-work gates for disabling a module. *Revised OORG pp. 15–17.*
+
+**Product owner answer:**
+
+**QF-087. Do we need typed links that explain how one operational record produced or corrected another?**
+
+**Recommended:** Yes for the launch actions that create confirmed receipts, allocations, reversals or corrections. Record the scoped source, target and link purpose inside the owning command transaction. Show authorized links in record history. Keep a record's mutable relationships independent of the historical link. Defer generic line-level quantity lineage until fulfillment or stock requires it. *Revised OORG pp. 14–15, 108, 112.*
+
+**Product owner answer:**
+
+**QF-088. How should a composed view behave when one module's summary is stale or unavailable?**
+
+**Recommended:** Compose named module queries behind server-side authorization. Start with scoped PostgreSQL reads and add derived projections only where justified by measured need. Where a projection exists, report known lag or partial availability, recheck current authorization before returning results, and use authoritative state for consequential decisions. A missing balance or unknown payment state must stay unknown. *Revised OORG pp. 102–104, 111–112.*
+
+**Product owner answer:**
+
+**QF-089. Should the server tell mobile and QR clients what actions they can currently attempt on a record?**
+
+**Recommended:** Yes for configurable detail views. Return permitted action identifiers, input schemas and privacy-safe reasons for visible actions currently blocked by state or pending work. Tie the result to the record and configuration versions, and refresh it on conflict. Reauthorize and revalidate each submitted command. Keep inaccessible actions and hidden dependencies out of the response. *Revised OORG pp. 13, 111–112.*
+
+**Product owner answer:**
+
+**QF-090. Do we need reusable proof verification for configurable actions beyond attendance?**
+
+**Recommended:** Defer a general proof engine. Share only the private media and verification primitives needed for approved launch flows. If a later use case needs a short-lived verification challenge, bind it to the Business, actor or intended recipient, record and action; limit attempts and consume it according to its defined use. Preserve attendance's existing per-punch policy and treat permanent navigation QR codes as entry points. *Revised OORG pp. 43–44.*
 
 **Product owner answer:**
