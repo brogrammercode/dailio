@@ -3,12 +3,21 @@ import { VersioningType } from "@nestjs/common";
 import { HttpAdapterHost, NestFactory } from "@nestjs/core";
 import { NodeAdapter, type NestNodeApplication } from "@nestjs/platform-node";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
+import {
+  IdentityHttpModule,
+  type IdentityHttpOptions,
+} from "../identity/identity-http.js";
 import { AppModule } from "./app.module.js";
 import { HttpErrorFilter } from "./http-error.filter.js";
 
-export async function createApplication(): Promise<NestNodeApplication> {
+export async function createApplication(
+  identity?: IdentityHttpOptions,
+): Promise<NestNodeApplication> {
   const app = await NestFactory.create<NestNodeApplication>(
-    AppModule,
+    {
+      module: AppModule,
+      imports: identity ? [IdentityHttpModule.register(identity)] : [],
+    },
     new NodeAdapter(),
     {
       logger: false,

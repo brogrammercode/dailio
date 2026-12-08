@@ -5,10 +5,10 @@
 - **Branch** `OP` in the separate `gym-OP` worktree.
 - **Existing application** `main` at `0786222`, pushed before the clean branch.
 - **Clean baseline** `b8d3309`, with only `ARCHITECTURE.md` inherited.
-- **Current checkpoint** Verified P1-07. Local implementation underway.
-- **Next task** P1-06 review PostgreSQL scope/role draft, then P2-06 prepare the isolated OP schema design and P2-09 persist the verified identity.
+- **Current checkpoint** Phase 1 design checks complete; P2-11 verified. Tested direct owner setup, denied representative access, ownerless representative draft, intended verified ownership, wrong-Business and wrong-account denial, idempotent retries, and rollback on audit failure. Onboarding remains an internal service pending grant resolution and route integration.
+- **Next task** P2-12 implement Business-scoped canonical people and companies. P2-08 remains open for independent native allocator concurrency.
 - **Authority** [Target architecture](ARCHITECTURE.md), sections 13–15. Legacy `CONTEXT.md` is preserved on `main`.
-- **Current limit** No legacy data migration, database schema execution, live credentials, provisioning or deployment in this pass.
+- **Current limit** No legacy data migration, OP schema execution, live credentials, provisioning or deployment. Only disposable in-memory test tables were created.
 
 ## 📝 How to keep this plan current
 
@@ -105,6 +105,105 @@ These names and types are implementation proposals for OP. This draft carries no
 | Login intent | Server-generated state/nonce and channel-specific return target. Verify Google credentials against the configured audience before resolving global identity. | Sandbox Google flows and local signed test tokens; no session issuance until intent consumption is implemented. |
 | Error contract | Stable public error codes and opaque correlation IDs. Add typed, authorized field errors when domain input routes exist. | Unknown routes never echo submitted data or raw error messages. |
 
+### 🐘 PostgreSQL role matrix and local proof
+
+| Principal | Access boundary |
+| --- | --- |
+| OP schema owner | Owns objects and grants. A runtime account never inherits it. |
+| Business runtime | Non-owner, non-superuser, NOBYPASSRLS. Tenant tables require scoped WHERE predicates and forced RLS with USING and WITH CHECK. |
+| Identity runtime | Only the global sign-in, user binding and session data needed for identity. It receives no Business table grants. |
+| Worker runtime | Same Business fence as an operator transaction. Work claiming needs a separately reviewed, narrow queue boundary. |
+| Maintenance | Separate operator authorization, connection and audit. No application route inherits maintenance privileges. |
+
+Unset and empty transaction settings both fail closed. The disposable PostgreSQL WASM fixture verifies the role boundary and cross-Business denial without loading an OP schema file or reaching an external database. P2-07 tracks full schema/native pool integration separately.
+
+### 🧾 Command and held-intent contract
+
+- Use a server-validated command version, Business, actor or eligible run, caller kind and resource. Derive authorization before reading any replayed body.
+- Hash the canonical typed input with the command version and expected resource version. Give each effect a durable unique key over Business, command, actor or run, and idempotency key.
+- In the same transaction, claim the key, enforce live conditions, write state/links/audit/outbox and store the resulting effect. On the same key with a different hash, return a conflict without mutation.
+- If two transactions race on one key, the unique constraint makes one wait. The waiter rechecks authorization and returns the committed result or conflict. If the prior transaction rolled back, there is no committed effect to replay.
+- The response window covers the enabled retry horizon for each caller/adapter and is configured separately from effect retention. With an expired response, return an authorized already-processed result; never recreate the effect. Record actual windows when adapter retry requirements are verified.
+- A held approval stores the original Business/resource/input digest and expected version. Changing the intent requires a new request. Approval and execution use separate permissions and state transitions and execution rechecks the live version. Two approval deliveries still have one effect key.
+- Store historical link endpoints and purpose with the effect. Read access is checked for both records, and relationship edits do not change historical references.
+
+| Design walkthrough | Expected result |
+| --- | --- |
+| Same input and effect key race | Exactly one committed logical effect, with the retry resolved from it. |
+| Same key with a different payload or expected version | Conflict, preserving the original effect and response. |
+| Prior response expired | Durable effect record makes retry already-processed. |
+| Approval succeeded; record version changed | Execution is rejected and no compensation or posting occurs automatically. |
+
+### ⏱️ Durable workflow claim and continuation contract
+
+1. Store the published workflow version, original authority and effect identities with each run in Business scope.
+2. Worker claim increments an attempt generation and sets expiry using database time. A heartbeat, checkpoint or completion must match the generation and require an unexpired lease.
+3. Domain effects commit using their own stable effect identity, independent of claim generation. After a worker dies between a commit and an acknowledgement, its successor looks up the saved result/effect before advancing. Reject stale completion even if the stale worker received a result.
+4. Distinguish transient failure, permanent failure, and external outcomes requiring reconciliation. Persist retry time with progressive jitter and at most five retries after the initial attempt. Authorized manual resume creates a fresh allowance without changing effect identity.
+5. An event can match only the verified Business, declared type/version and typed correlation key. Persist bounded early arrivals and deduplicate matches atomically with run advancement. Reject undeclared or retired references at publish time.
+6. A continuation authorizes only declared descendants in its saved version/scope and still validates live ownership, integrity, and evidence. New independent work requires current authority; unsafe provider uncertainty waits for reconciliation.
+7. Bound chunk sizes and Business work claims, and preserve capacity for time-sensitive work. No commit ordering assumes the worker sleeps or stays alive.
+
+| Design walkthrough | Expected result |
+| --- | --- |
+| Reclaim after effect commit | Stable effect identity returns the result, then only the live generation advances the run. |
+| Old worker finishes late | Generation and expiry deny the checkpoint. |
+| Provider times out after possible acceptance | Resume waits for reconciliation; no repeat dispatch. |
+| Duplicate early event before wait creation | Persist and consume one eligible match under the run lock. |
+| Role removed mid-run | Authorized bounded continuation remains; independent new work is rejected. |
+
+### 🧷 Publication scope and concurrent starts
+
+- Persist the dependency graph from stable module, record, field, policy, command and workflow reference IDs. Find the union of affected dependents in the current and candidate versions, so removing an edge still includes work using the old edge.
+- A start and a publication lock common Business-scoped coordination rows in deterministic sorted order. A start rechecks its active publication after locking. Publication rechecks graph revision, draft version, test evidence and persisted blocker state after locking, then atomically installs the new version.
+- If a start commits first, publication sees its ongoing record and stays draft. If publication commits first, the start resolves the new version and validates against it. A conflicting graph revision restarts the scope calculation before publishing either result.
+- Unaffected work uses other coordination rows. Close operations use the same relevant scope discipline but can complete eligible original-version work without approving pending publication.
+- Active attendance, activated nonterminal subscriptions, waiting approvals and unresolved failures count as ongoing. A draft subscription, static directory entity or completed history alone does not. Blocker details are filtered to authorized readers; disappearance never auto-publishes a draft.
+
+### 📱 Channel boundary and QR continuation
+
+| Channel | Authentication and context | Behavior |
+| --- | --- | --- |
+| Flutter operator | Google identity and app session with selected Business from verified membership. | Combined workspace, inbox, settings and authorized actions. Mobile remains authoritative for operator surfaces. |
+| Responsive customer QR | Permanent QR carries opaque navigation purpose. Server resolves Business and intended record, then reuses a valid Google session or starts an expiring sign-in intent. | Wrong account shows safe account switching without leaking targeted records. Revalidate the preserved continuation after switch. |
+| Representative desktop | Authorized context link resolves configuration intent while the API checks the current scoped representative grant. | Configuration preview/edit only. A copied link never conveys a grant or widens Business access. |
+
+- On protected detail views return allowed action IDs and input schemas bound to record and configuration versions. Give reasons for visible blocked actions without exposing hidden resources. Any submit reauthorizes and revalidates against live state.
+- Switching Business clears prior scoped reads and checks unsaved work separately. Committed uploads and runs retain their original scope.
+- Optional stale summaries stay non-sensitive and read-only. On reconnect refresh authority and reconcile pending commands by idempotency key.
+- Required AC-08 and AC-24 journeys include same-session scan, wrong account, ambiguous identity, expired grant, stale action metadata and a direct unauthorized submit.
+
+### 🔌 Provider validation matrix
+
+| Adapter | Local synthetic check | Later approved check |
+| --- | --- | --- |
+| Google OIDC | Verify signed fixtures, intended audience and nonce; test account mismatch. | Dedicated OAuth test project, approved redirects and test accounts for each client. [Google OIDC](https://developers.google.com/identity/openid-connect/openid-connect) |
+| FCM and APNs | Mock accepted, expired-device and provider-unavailable responses. | Approved FCM test project and APNs credentials, physical devices and test recipients. [Firebase iOS setup](https://firebase.google.com/docs/cloud-messaging/ios/client) |
+| Gmail SMTP | Verify queue/deduplication and recipient fences with a fake transport. | Approved mailbox, XOAUTH2 authorization and isolated recipients. Keep Google Login and mailbox consent independent. [Gmail XOAUTH2](https://developers.google.com/workspace/gmail/imap/xoauth2-protocol) |
+| Razorpay | Signed synthetic webhook fixtures with raw-body and duplicate-event checks. | Approved test-mode account, secret and explicit merchant scope; validate reconciliation before live onboarding. [Razorpay webhook validation](https://razorpay.com/docs/webhooks/validate-test/) |
+| Cloudinary and inspection | Reject mismatched type/size, reserve pending/quarantine states, and test a deny-first scanner adapter locally. | Verify actual private delivery, a feasible scan path for required documents, callback verification and binary/key recovery. Upload moderation alone does not establish document inspection. [Cloudinary access controls](https://cloudinary.com/documentation/control_access_to_media) |
+
+Document inspection capability remains unverified. Keep files requiring inspection pending until validated and raise required unsupported formats through QF-046.
+
+### 📈 Operational evidence protocol
+
+1. Seed ten synthetic Businesses, one with 10,000 records. Exercise 100 concurrent authenticated sessions, a lone cold-start series, and a competing bulk workload with independently recorded request mix and timing.
+2. Report sample count, host/runtime/DB shape, warm and cold p50/p95, error rate and scope checks. Measure server execution separately from constrained client network and rendering. Retain the documented 500 ms read and 1 second committed-command targets.
+3. Measure eligible dispatch from persisted due time to provider acceptance; the documented normal objective is 60 seconds. Record queue lag and uncertainty separately from device or inbox delivery.
+4. Restore into an isolated target, verify identity/effect/allocator consistency and separately test media recovery. Record the effective recoverable point and elapsed verification time against the 24-hour RPO and 4-hour RTO.
+5. Before pilot, exercise current and previous supported client contracts during a rolling release and pause. Treat this two-version rehearsal as a minimum test case; the actual release support period depends on pilot/client adoption data. Keep in-flight event/command versions for their effective compatibility horizon.
+6. Record representative lower-end Android, Hindi/English, screen reader, keyboard and low-bandwidth journeys. Proposed client numeric thresholds require measured Phase 1 observations.
+
+### 🗄️ Initial schema review
+
+The [unapplied schema draft](design/initial-schema.sql) starts with schema ownership and role boundaries, then exact IDs, identity and Business directory constraints. Business tables have forced RLS and composite team/person references. Runtime credentials and ownership bootstrap are separate from this artifact. The design deliberately omits mutable Business grants until protected creation, owner and access commands are implemented. Review is static and the disposable role fixture is independent of this file.
+
+### 🏢 Business setup handoff
+
+The onboarding repository takes a separately privileged pool and server-resolved actor context. Owner-created drafts receive direct ownership in the creation transaction. Authorized representative drafts get an expiring, Business-bound ownership claim. Only an account with a freshly verified matching Google email can accept; acceptance and its append-only audit share one transaction. Both drafts still need deliberate setup activation. Resolve the representative grant and verified account context before exposing these commands over HTTP.
+
+The preview claim key must stay available for active claims and the associated replay window. Configure lifetime and rotation before enabling real onboarding. No emails or invitations were sent by the local fixture.
+
 ### 🧰 Current OP commands
 
 ```text
@@ -190,13 +289,13 @@ Resolve design contracts while keeping production choices gated.
 - 📎 **Evidence** AC-05, AC-07 and AC-20.
 - 📍 **Checkpoint** Recorded active versus snapshotted authority, Business and field scope, principal boundaries and denial examples. The caller and Business primitive has executable tests.
 
-### 🔹 P1-06 · Design PostgreSQL scope and roles
+### ✅ P1-06 · Design PostgreSQL scope and roles
 
-- [ ] 🛠️ Explicit Business predicates, transaction-local scope and role matrix.
+- [x] 🛠️ Explicit Business predicates, transaction-local scope and role matrix.
 - 🔗 **Order** After the relevant outputs of P1-05 are available.
 - 🧪 **Verify** Prove RLS fails closed for unset or foreign scope in an isolated database when authorized.
 - 📎 **Evidence** DEP-07 and AC-05.
-- 📍 **Checkpoint** ▶️ Role and scope design drafted in Phase 1. Actual two-Business RLS proof requires a separately approved isolated PostgreSQL environment.
+- 📍 **Checkpoint** Defined the role matrix and passed the disposable PostgreSQL fixture for unset and foreign scope, cross-Business writes, transaction context reuse and denied TRUNCATE. No OP schema was applied. Native server/pool proof is P2-07.
 
 ### ✅ P1-07 · Design identifiers and exact values
 
@@ -206,53 +305,53 @@ Resolve design contracts while keeping production choices gated.
 - 📎 **Evidence** Allocator and money fixtures.
 - 📍 **Checkpoint** Documented shared epoch counter, suffix encoding, signed storage range and exact INR wire values. Local formatter/parser tests passed; persisted allocator remains P2-08.
 
-### 🔹 P1-08 · Design command lifecycles
+### ✅ P1-08 · Design command lifecycles
 
-- [ ] 🛠️ Expected versions, idempotency, held approvals and typed links.
+- [x] 🛠️ Expected versions, idempotency, held approvals and typed links.
 - 🔗 **Order** After the relevant outputs of P1-07 are available.
 - 🧪 **Verify** Trace simultaneous retries, expiry and approval state conflicts.
 - 📎 **Evidence** AC-06, AC-20 and AC-21.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Traced key races, rollback, response expiry, approval-version conflicts and historical authorization. Retention durations await verified adapter retry horizons; persistence remains P2-18/P3-16.
 
-### 🔹 P1-09 · Design workflow execution
+### ✅ P1-09 · Design workflow execution
 
-- [ ] 🛠️ Claim attempts, retries, safe events and authority snapshots.
+- [x] 🛠️ Claim attempts, retries, safe events and authority snapshots.
 - 🔗 **Order** After the relevant outputs of P1-08 are available.
 - 🧪 **Verify** Work through lost acknowledgement and stale workers.
 - 📎 **Evidence** AC-07, AC-13 and AC-21.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Worked through stale generation, lost acknowledgement, early duplicate events and role revocation using AC-07/13/21. Worker persistence still P2-19.
 
-### 🔹 P1-10 · Design publication scope
+### ✅ P1-10 · Design publication scope
 
-- [ ] 🛠️ Transitive graph, ongoing blockers and lock ordering.
+- [x] 🛠️ Transitive graph, ongoing blockers and lock ordering.
 - 🔗 **Order** After the relevant outputs of P1-09 are available.
 - 🧪 **Verify** Trace both orders of a concurrent start and publication.
 - 📎 **Evidence** AC-04 and AC-14.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Traced both lock orders, dependency removal, unrelated starts, terminal blockers and an explicit publication retry. Transactional proof remains P3-09.
 
-### 🔹 P1-11 · Design client channel boundaries
+### ✅ P1-11 · Design client channel boundaries
 
-- [ ] 🛠️ Flutter operator app, responsive QR and representative desktop.
+- [x] 🛠️ Flutter operator app, responsive QR and representative desktop.
 - 🔗 **Order** After the relevant outputs of P1-10 are available.
 - 🧪 **Verify** Check continuation, route exposure and configured action metadata.
 - 📎 **Evidence** AC-08 and AC-24.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Mapped Flutter operator, QR customer and desktop representative identities and denial paths, including stale actions and account switching. Client implementation remains Phase 3.
 
-### 🔹 P1-12 · Probe providers and file inspection
+### ✅ P1-12 · Probe providers and file inspection
 
-- [ ] 🛠️ Dependency matrix and sandbox test intent for Google, FCM/APNs, Gmail, Razorpay and Cloudinary.
+- [x] 🛠️ Dependency matrix and sandbox test intent for Google, FCM/APNs, Gmail, Razorpay and Cloudinary.
 - 🔗 **Order** After the relevant outputs of P1-11 are available.
 - 🧪 **Verify** Record which checks need account authorization and test data.
 - 📎 **Evidence** DEP-02, DEP-03 and DEP-05.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Recorded account, device, recipient and file inspection prerequisites from provider documentation. Connected probes and selected-plan inspection are still outstanding; no credentials were used.
 
-### 🔹 P1-13 · Design operational budgets
+### ✅ P1-13 · Design operational budgets
 
-- [ ] 🛠️ Fixture, cold/warm measurement method and client support window.
+- [x] 🛠️ Fixture, cold/warm measurement method and client support window.
 - 🔗 **Order** After the relevant outputs of P1-12 are available.
 - 🧪 **Verify** Keep architecture targets distinct from collected observations.
 - 📎 **Evidence** AC-12, AC-18 and AC-19.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Defined repeatable synthetic performance, dispatch, compatibility and restore evidence. These are verification procedures, not measured results or a commercial target change.
 
 ## 🔐 Secure foundation · Phase 2
 
@@ -298,21 +397,21 @@ Build shared runtime controls without touching existing data.
 - 📎 **Evidence** Scope transaction tests.
 - 📍 **Checkpoint** Synthetic clients verify parameterized local Business/actor scope, same-client sequencing, rollback, discard on rollback failure and context reuse. PostgreSQL role and RLS evidence remains P2-07.
 
-### 🔹 P2-06 · Prepare initial OP database schema
+### ✅ P2-06 · Prepare initial OP database schema
 
-- [ ] 🛠️ Additive raw PostgreSQL schema and constraints for a new target database.
+- [x] 🛠️ Additive raw PostgreSQL schema and constraints for a new target database.
 - 🔗 **Order** After the relevant outputs of P2-05 are available.
 - 🧪 **Verify** Review scripts and dependency order before any authorized execution.
 - 📎 **Evidence** Schema design and AC-05.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Authored the first raw PostgreSQL schema review artifact. Checked creation order, forced Business RLS, composite references and lack of destructive statements. No OP schema was executed.
 
-### 🔹 P2-07 · Prove OP database isolation
+### ✅ P2-07 · Prove OP database isolation
 
-- [ ] 🛠️ Local synthetic two-Business integration harness.
+- [x] 🛠️ Local synthetic two-Business integration harness.
 - 🔗 **Order** After the relevant outputs of P2-06 are available.
 - 🧪 **Verify** Verify explicit predicates, RLS, cross-Business FKs and runtime role privilege.
 - 📎 **Evidence** AC-05.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Verified two-Business isolation through the pg pool against disposable PostgreSQL, including same-connection reuse, unset scope, forced RLS, explicit predicates, composite foreign keys and role privileges. Full OP schema and external native-server validation remain unverified.
 
 ### 🔹 P2-08 · Build transactional ID allocation
 
@@ -320,31 +419,31 @@ Build shared runtime controls without touching existing data.
 - 🔗 **Order** After the relevant outputs of P2-07 are available.
 - 🧪 **Verify** Allocate concurrently and revisit an earlier epoch across restarts.
 - 📎 **Evidence** Allocator concurrency and restore evidence.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Implemented a single PostgreSQL upsert that locks the epoch counter. Disposable fixtures passed simultaneous requests, rollover, rollback and restored/revisited epochs. Independent native database clients are still required for production concurrency evidence.
 
-### 🔹 P2-09 · Build Google identity verification
+### ✅ P2-09 · Build Google identity verification
 
-- [ ] 🛠️ Global user mapping from verified provider subject.
+- [x] 🛠️ Global user mapping from verified provider subject.
 - 🔗 **Order** After the relevant outputs of P2-08 are available.
 - 🧪 **Verify** Reject wrong audience, issuer or invalid nonce and keep PII out of output.
 - 📎 **Evidence** Synthetic identity verification.
-- 📍 **Checkpoint** ▶️ Signature, issuer, audience, expiry, nonce and verified email gating pass with local signed tokens. Persist global Google subject binding and wire server-owned nonce consumption before completing this task.
+- 📍 **Checkpoint** Signed Google claim tests and the pg repository fixture verify bound nonce, wrong client context, expiry, same-intent replay, single global subject binding, rollback and no PII in service output. HTTP cookie/session integration and live Google remain pending.
 
-### 🔹 P2-10 · Build session issuance and recovery
+### ✅ P2-10 · Build session issuance and recovery
 
-- [ ] 🛠️ Secure app and cookie transport plus per-session and account revocation.
+- [x] 🛠️ Secure app and cookie transport plus per-session and account revocation.
 - 🔗 **Order** After the relevant outputs of P2-09 are available.
 - 🧪 **Verify** Test concurrent refresh rotation and replay handling.
 - 📎 **Evidence** AC-08 and AC-15.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Real loopback HTTP plus disposable pg fixtures passed browser origin and secure cookie controls, mobile token isolation, access expiry, refresh reuse, one-session and account-wide revocation. Identity composition is opt-in; live OAuth, deployed TLS and Flutter secure storage remain later gates.
 
-### 🔹 P2-11 · Model Business creation and claims
+### ✅ P2-11 · Model Business creation and claims
 
-- [ ] 🛠️ Owner-created and representative-created draft paths.
+- [x] 🛠️ Owner-created and representative-created draft paths.
 - 🔗 **Order** After the relevant outputs of P2-10 are available.
 - 🧪 **Verify** Require intended verified acceptance before activating represented Business.
 - 📎 **Evidence** Onboarding scenario.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Tested direct owner setup, denied representative access, ownerless representative draft, intended verified ownership, wrong-Business and wrong-account denial, idempotent retries, and rollback on audit failure. Onboarding remains an internal service pending grant resolution and route integration.
 
 ### 🔹 P2-12 · Implement canonical people and companies
 
@@ -1005,3 +1104,19 @@ Keep later work behind the owner's current scope.
 - 2026-12-08 · P1-04 · Documented versioned routes, action metadata, errors and retry contracts. Liveness, OpenAPI and safe errors are verified through the real adapter.
 - 2026-12-08 · P1-05 · Recorded active versus snapshotted authority, Business and field scope, principal boundaries and denial examples. The caller and Business primitive has executable tests.
 - 2026-12-08 · P1-07 · Documented shared epoch counter, suffix encoding, signed storage range and exact INR wire values. Local formatter/parser tests passed; persisted allocator remains P2-08.
+- 2026-12-08 · P1-06 · Defined the role matrix and passed the disposable PostgreSQL fixture for unset and foreign scope, cross-Business writes, transaction context reuse and denied TRUNCATE. No OP schema was applied. Native server/pool proof is P2-07.
+- 2026-12-08 · P1-08 · Traced key races, rollback, response expiry, approval-version conflicts and historical authorization. Retention durations await verified adapter retry horizons; persistence remains P2-18/P3-16.
+- 2026-12-08 · P1-09 · Worked through stale generation, lost acknowledgement, early duplicate events and role revocation using AC-07/13/21. Worker persistence still P2-19.
+- 2026-12-08 · P1-10 · Traced both lock orders, dependency removal, unrelated starts, terminal blockers and an explicit publication retry. Transactional proof remains P3-09.
+- 2026-12-08 · P1-11 · Mapped Flutter operator, QR customer and desktop representative identities and denial paths, including stale actions and account switching. Client implementation remains Phase 3.
+- 2026-12-08 · P1-12 · Recorded account, device, recipient and file inspection prerequisites from provider documentation. Connected probes and selected-plan inspection are still outstanding; no credentials were used.
+- 2026-12-08 · P1-13 · Defined repeatable synthetic performance, dispatch, compatibility and restore evidence. These are verification procedures, not measured results or a commercial target change.
+- 2026-12-08 · P2-06 · Authored the first raw PostgreSQL schema review artifact. Checked creation order, forced Business RLS, composite references and lack of destructive statements. No OP schema was executed.
+- 2026-12-08 · P2-07 · Disposable PostgreSQL fixtures verify explicit predicates, RLS, cross-Business composite foreign keys, revoked direct access and least-privilege role behavior. Native pg pooling and full OP schema validation remain unverified.
+- 2026-12-08 · P2-08 · Implemented a single PostgreSQL upsert that locks the epoch counter. Disposable fixtures passed simultaneous requests, rollover, rollback and restored/revisited epochs. Independent native database clients are still required for production concurrency evidence.
+- 2026-12-08 · P2-09 · Signed Google claim tests and the pg repository fixture verify bound nonce, wrong client context, expiry, same-intent replay, single global subject binding, rollback and no PII in service output. HTTP cookie/session integration and live Google remain pending.
+- 2026-12-08 · P2-10 · Session storage and pg integration prove access expiry, one-step refresh rotation, refresh reuse revocation, scoped sign-out and account-wide revocation. Browser cookie and mobile transport are pending.
+- 2026-12-08 · P2-10 · Real loopback HTTP plus disposable pg fixtures passed browser origin and secure cookie controls, mobile token isolation, access expiry, refresh reuse, one-session and account-wide revocation. Identity composition is opt-in; live OAuth, deployed TLS and Flutter secure storage remain later gates.
+- 2026-12-08 · P2-07 · Verified two-Business isolation through the pg pool against disposable PostgreSQL, including same-connection reuse, unset scope, forced RLS, explicit predicates, composite foreign keys and role privileges. Full OP schema and external native-server validation remain unverified.
+- 2026-12-08 · P2-11 · Tested direct owner setup, denied representative access, ownerless representative draft, intended verified ownership, wrong-Business and wrong-account denial, idempotent retries, and rollback on audit failure. Onboarding remains an internal service pending grant resolution and route integration.
+- 2026-12-08 · Phase 1 design and local identity/onboarding checkpoint · 21 tests, formatting, type-check, build and dependency audit passed. The OP schema draft remains unapplied.

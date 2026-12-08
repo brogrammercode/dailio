@@ -41,6 +41,7 @@ export class GoogleIdentityVerifier {
     const claims = ticket.getPayload();
     if (
       !claims?.sub ||
+      claims.sub.length > 255 ||
       claims.nonce !== expectedNonce ||
       (claims.iss !== "https://accounts.google.com" &&
         claims.iss !== "accounts.google.com")
