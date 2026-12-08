@@ -13,10 +13,11 @@ GRANT op_business_runtime TO op_ownership_runtime;
 CREATE ROLE op_representative_runtime NOLOGIN NOSUPERUSER NOBYPASSRLS;
 
 CREATE ROLE op_worker_runtime NOLOGIN NOSUPERUSER NOBYPASSRLS;
+CREATE ROLE op_operator_discovery NOLOGIN NOSUPERUSER NOBYPASSRLS;
 
 CREATE SCHEMA op AUTHORIZATION op_schema_owner;
 REVOKE ALL ON SCHEMA op FROM PUBLIC;
-GRANT USAGE ON SCHEMA op TO op_identity_runtime, op_business_runtime, op_onboarding_runtime, op_representative_runtime, op_worker_runtime;
+GRANT USAGE ON SCHEMA op TO op_identity_runtime, op_business_runtime, op_onboarding_runtime, op_representative_runtime, op_worker_runtime, op_operator_discovery;
 
 SET LOCAL ROLE op_schema_owner;
 
@@ -1301,6 +1302,130 @@ GRANT UPDATE (accepted_at) ON op.workflow_task_delegations TO op_business_runtim
 CREATE POLICY workflow_worker_task_status ON op.workflow_tasks FOR SELECT TO op_worker_runtime
   USING (business_id=nullif(current_setting('dailio.business_id',true),''));
 GRANT SELECT (business_id,run_id,status) ON op.workflow_tasks TO op_worker_runtime;
+
+
+ALTER TABLE op.workflow_jobs ADD COLUMN retry_floor bigint NOT NULL DEFAULT 0
+  CHECK (retry_floor >= 0 AND retry_floor <= attempt);
+ALTER TABLE op.workflow_jobs ADD COLUMN review_code text CHECK (
+  review_code IN ('transient-exhausted','uncertain-external','permanent') AND status='needs_review');
+GRANT UPDATE (due_at,review_code) ON op.workflow_jobs TO op_worker_runtime;
+GRANT UPDATE (status,due_at,retry_floor,review_code) ON op.workflow_jobs TO op_business_runtime;
+CREATE TABLE op.workflow_recovery_audit (
+  id op.platform_id PRIMARY KEY,
+  business_id op.platform_id NOT NULL,
+  run_id op.platform_id NOT NULL,
+  job_id op.platform_id NOT NULL REFERENCES op.workflow_jobs(id),
+  actor_id op.platform_id NOT NULL REFERENCES op.users(id),
+  prior_attempt bigint NOT NULL,
+  reason text NOT NULL CHECK (reason IN ('dependency-restored','temporary-error-resolved')),
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  FOREIGN KEY (business_id,run_id) REFERENCES op.workflow_runs(business_id,id),
+  FOREIGN KEY (business_id,actor_id,id) REFERENCES op.directory_commands(business_id,actor_id,id)
+    DEFERRABLE INITIALLY DEFERRED
+);
+CREATE TABLE op.held_workflow_intents (
+  id op.platform_id PRIMARY KEY,
+  business_id op.platform_id NOT NULL,
+  run_id op.platform_id NOT NULL,
+  step_id op.platform_id NOT NULL,
+  approval_task_id op.platform_id NOT NULL,
+  requested_by op.platform_id NOT NULL REFERENCES op.users(id),
+  command_id text NOT NULL,
+  resource_id op.platform_id NOT NULL,
+  expected_version bigint NOT NULL CHECK (expected_version>0),
+  input jsonb NOT NULL CHECK (jsonb_typeof(input)='object'),
+  input_digest text NOT NULL CHECK (input_digest ~ '^[0-9a-f]{64}$'),
+  requested_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  UNIQUE (business_id,id,step_id),
+  UNIQUE (business_id,approval_task_id),
+  FOREIGN KEY (business_id,run_id,step_id) REFERENCES op.workflow_run_steps(business_id,run_id,id),
+  FOREIGN KEY (business_id,approval_task_id) REFERENCES op.workflow_tasks(business_id,id),
+  FOREIGN KEY (business_id,requested_by,id) REFERENCES op.directory_commands(business_id,actor_id,id)
+    DEFERRABLE INITIALLY DEFERRED
+);
+CREATE TABLE op.held_workflow_receipts (
+  business_id op.platform_id NOT NULL,
+  intent_id op.platform_id NOT NULL,
+  step_id op.platform_id NOT NULL,
+  executed_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  PRIMARY KEY (business_id,intent_id),
+  UNIQUE (business_id,step_id),
+  FOREIGN KEY (business_id,intent_id,step_id) REFERENCES op.held_workflow_intents(business_id,id,step_id)
+);
+ALTER TABLE op.workflow_recovery_audit ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.workflow_recovery_audit FORCE ROW LEVEL SECURITY;
+CREATE POLICY workflow_recovery_audit_insert ON op.workflow_recovery_audit FOR INSERT TO op_business_runtime
+  WITH CHECK (business_id=nullif(current_setting('dailio.business_id',true),'')
+    AND actor_id=nullif(current_setting('dailio.actor_id',true),''));
+ALTER TABLE op.held_workflow_intents ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.held_workflow_intents FORCE ROW LEVEL SECURITY;
+CREATE POLICY held_intent_scope ON op.held_workflow_intents TO op_business_runtime,op_worker_runtime
+  USING (business_id=nullif(current_setting('dailio.business_id',true),''))
+  WITH CHECK (business_id=nullif(current_setting('dailio.business_id',true),'')
+    AND requested_by=nullif(current_setting('dailio.actor_id',true),''));
+ALTER TABLE op.held_workflow_receipts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.held_workflow_receipts FORCE ROW LEVEL SECURITY;
+CREATE POLICY held_receipt_scope ON op.held_workflow_receipts TO op_business_runtime,op_worker_runtime
+  USING (business_id=nullif(current_setting('dailio.business_id',true),''))
+  WITH CHECK (business_id=nullif(current_setting('dailio.business_id',true),''));
+GRANT SELECT ON op.held_workflow_intents,op.held_workflow_receipts TO op_business_runtime,op_worker_runtime;
+GRANT INSERT ON op.workflow_recovery_audit,op.held_workflow_intents TO op_business_runtime;
+GRANT INSERT ON op.held_workflow_receipts TO op_worker_runtime;
+GRANT SELECT (id) ON op.workflow_tasks TO op_worker_runtime;
+
+
+CREATE POLICY discovery_self_owners ON op.business_owners FOR SELECT TO op_operator_discovery
+  USING (user_id=nullif(current_setting('dailio.actor_id',true),''));
+CREATE POLICY discovery_self_people ON op.business_people FOR SELECT TO op_operator_discovery
+  USING (user_id=nullif(current_setting('dailio.actor_id',true),''));
+CREATE POLICY discovery_self_capacities ON op.person_capacities FOR SELECT TO op_operator_discovery
+  USING (capacity='staff' AND active AND EXISTS (
+    SELECT 1 FROM op.business_people AS person WHERE person.business_id=person_capacities.business_id
+      AND person.id=person_capacities.entity_id AND person.user_id=nullif(current_setting('dailio.actor_id',true),'')
+      AND person.blocked_at IS NULL AND person.archived_at IS NULL
+  ));
+CREATE POLICY discovery_operator_businesses ON op.businesses FOR SELECT TO op_operator_discovery
+  USING (status='active' AND (EXISTS (
+      SELECT 1 FROM op.business_owners AS owner WHERE owner.business_id=businesses.id
+        AND owner.user_id=nullif(current_setting('dailio.actor_id',true),'') AND owner.revoked_at IS NULL
+    ) OR EXISTS (
+      SELECT 1 FROM op.business_people AS person JOIN op.person_capacities AS capacity
+        ON capacity.business_id=person.business_id AND capacity.entity_id=person.id
+      WHERE person.business_id=businesses.id AND person.user_id=nullif(current_setting('dailio.actor_id',true),'')
+        AND person.blocked_at IS NULL AND person.archived_at IS NULL AND capacity.capacity='staff' AND capacity.active
+    )) AND NOT EXISTS (
+      SELECT 1 FROM op.business_people AS person WHERE person.business_id=businesses.id
+        AND person.user_id=nullif(current_setting('dailio.actor_id',true),'') AND person.blocked_at IS NOT NULL
+    ));
+GRANT SELECT (id,name,status) ON op.businesses TO op_operator_discovery;
+GRANT SELECT (business_id,user_id,revoked_at) ON op.business_owners TO op_operator_discovery;
+GRANT SELECT (id,business_id,user_id,blocked_at,archived_at) ON op.business_people TO op_operator_discovery;
+GRANT SELECT (business_id,entity_id,capacity,active) ON op.person_capacities TO op_operator_discovery;
+
+
+CREATE TABLE op.operator_record_drafts (
+  id op.platform_id PRIMARY KEY,
+  business_id op.platform_id NOT NULL,
+  actor_id op.platform_id NOT NULL REFERENCES op.users(id),
+  module_id op.platform_id NOT NULL,
+  record_type_id op.platform_id NOT NULL,
+  definition_revision integer NOT NULL,
+  version integer NOT NULL DEFAULT 1 CHECK (version>0),
+  draft_values jsonb NOT NULL CHECK (jsonb_typeof(draft_values)='object'),
+  saved_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  FOREIGN KEY (business_id,module_id,record_type_id) REFERENCES op.custom_record_types(business_id,module_id,id),
+  FOREIGN KEY (business_id,module_id,definition_revision) REFERENCES op.module_publications(business_id,module_id,revision)
+);
+CREATE INDEX op_private_drafts_listing ON op.operator_record_drafts(business_id,actor_id,saved_at,id);
+ALTER TABLE op.operator_record_drafts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.operator_record_drafts FORCE ROW LEVEL SECURITY;
+CREATE POLICY operator_owns_draft ON op.operator_record_drafts TO op_business_runtime
+  USING (business_id=nullif(current_setting('dailio.business_id',true),'')
+    AND actor_id=nullif(current_setting('dailio.actor_id',true),''))
+  WITH CHECK (business_id=nullif(current_setting('dailio.business_id',true),'')
+    AND actor_id=nullif(current_setting('dailio.actor_id',true),''));
+GRANT SELECT, INSERT ON op.operator_record_drafts TO op_business_runtime;
+GRANT UPDATE (draft_values,version,saved_at) ON op.operator_record_drafts TO op_business_runtime;
 
 
 COMMIT;

@@ -366,6 +366,15 @@ export class WorkflowAuthority {
         actorBasis: PolicyFacts;
       },
     ) => Promise<void | StepResult>,
+    verify?: (
+      tx: BusinessTransaction,
+      scope: {
+        runId: string;
+        effectId: string;
+        startingUserId: string;
+        completed: boolean;
+      },
+    ) => Promise<void>,
   ): Promise<{ status: "completed" | "already-completed" }> {
     const access = BusinessAccess.authorize(worker, businessId, resumeRule);
     if (
@@ -419,6 +428,12 @@ export class WorkflowAuthority {
         ))
       )
         throw new WorkflowAuthorityDenied();
+      await verify?.(tx, {
+        runId: current.run_id,
+        effectId: snapshot.id,
+        startingUserId: snapshot.starting_user_id,
+        completed: snapshot.completed_at !== null,
+      });
       if (snapshot.completed_at) return { status: "already-completed" };
       if (snapshot.finished_at) throw new WorkflowAuthorityDenied();
       if (snapshot.parent_step_key) {

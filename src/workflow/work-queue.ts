@@ -1,4 +1,4 @@
-﻿import {
+import {
   BusinessAccess,
   type BusinessAuthority,
   type BusinessCommandAccess,
@@ -178,6 +178,34 @@ export class WorkQueue {
       claim,
       `UPDATE op.workflow_jobs SET status = $5, lease_until = NULL, claimed_by = NULL WHERE ${claimFence}`,
       [result],
+    );
+  }
+
+  async recordFailure(
+    authority: BusinessAuthority,
+    businessId: unknown,
+    claim: JobClaim,
+    category: "transient" | "uncertain-external" | "permanent",
+  ) {
+    if (
+      category !== "transient" &&
+      category !== "uncertain-external" &&
+      category !== "permanent"
+    )
+      throw new QueueConflict();
+    return this.fencedWrite(
+      authority,
+      businessId,
+      claim,
+      `UPDATE op.workflow_jobs SET
+         status=CASE WHEN $5='transient' AND attempt-retry_floor<6 THEN 'queued' ELSE 'needs_review' END,
+         review_code=CASE WHEN $5='transient' THEN
+           CASE WHEN attempt-retry_floor>=6 THEN 'transient-exhausted' ELSE NULL END ELSE $5 END,
+         due_at=CASE WHEN $5='transient' AND attempt-retry_floor<6 THEN
+           clock_timestamp()+make_interval(secs=>power(2::double precision,least(attempt-retry_floor,6))+random())
+           ELSE due_at END,
+         lease_until=NULL,claimed_by=NULL WHERE ${claimFence}`,
+      [category],
     );
   }
 

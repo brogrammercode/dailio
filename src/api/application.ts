@@ -1,3 +1,11 @@
+import {
+  OperatorContextHttpModule,
+  type OperatorContextHttpOptions,
+} from "./operator-context-http.js";
+import {
+  WorkflowOperationsHttpModule,
+  type WorkflowOperationsOptions,
+} from "./workflow-operations-http.js";
 import "reflect-metadata";
 import { VersioningType } from "@nestjs/common";
 import { HttpAdapterHost, NestFactory } from "@nestjs/core";
@@ -22,13 +30,21 @@ export async function createApplication(
   identity?: IdentityHttpOptions,
   commands?: ProtectedCommandHttpOptions,
   recordRelations?: RecordRelationsHttpOptions,
+  workflowOperations?: WorkflowOperationsOptions,
+  operatorContext?: OperatorContextHttpOptions,
 ): Promise<NestNodeApplication> {
   const app = await NestFactory.create<NestNodeApplication>(
     {
       module: AppModule,
       imports: [
+        ...(operatorContext
+          ? [OperatorContextHttpModule.register(operatorContext)]
+          : []),
         ...(identity ? [IdentityHttpModule.register(identity)] : []),
         ...(commands ? [ProtectedCommandHttpModule.register(commands)] : []),
+        ...(workflowOperations
+          ? [WorkflowOperationsHttpModule.register(workflowOperations)]
+          : []),
         ...(recordRelations
           ? [RecordRelationsHttpModule.register(recordRelations)]
           : []),

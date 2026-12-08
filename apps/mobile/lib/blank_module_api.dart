@@ -93,7 +93,7 @@ class BlankModuleRejection implements Exception {
 }
 
 class BlankModuleApi {
-  BlankModuleApi(this.origin, this.accessToken, this.client) {
+  BlankModuleApi(this.origin, this.accessToken, this.client, {this.transport}) {
     final secure = origin.scheme == 'https';
     final loopback =
         origin.scheme == 'http' &&
@@ -106,6 +106,7 @@ class BlankModuleApi {
   final Uri origin;
   final Future<String> Function() accessToken;
   final HttpClient client;
+  final ModuleCommand? transport;
 
   Future<CreatedModule> create(
     String businessId,
@@ -152,6 +153,8 @@ class BlankModuleApi {
         !RegExp(r'^[a-z][a-z0-9.-]+@[1-9][0-9]*$').hasMatch(commandId)) {
       throw const BlankModuleRejection(422);
     }
+    final send = transport;
+    if (send != null) return send(businessId, commandId, input, key);
     final token = await accessToken();
     final path = '/v1/businesses/$businessId/commands/$commandId';
     final request = await client

@@ -1,3 +1,5 @@
+import { saveRecordDraft } from "./operator-workspace.js";
+import { retryWorkflowJob } from "../workflow/run-recovery.js";
 import { workflowTaskCommands } from "../workflow/tasks.js";
 import { saveWorkflowDraft } from "../workflow/workflow-draft.js";
 import type { WorkflowCatalogue } from "../workflow/definition-validator.js";
@@ -27,6 +29,8 @@ export const configurationCommands = [
   activateModule,
   disableModule,
   ...workflowTaskCommands,
+  retryWorkflowJob,
+  saveRecordDraft,
 ];
 
 export function configurationCommandCatalogue(workflows: WorkflowCatalogue) {

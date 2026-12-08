@@ -1,4 +1,10 @@
 import {
+  checkHeldIntent,
+  recordHeldExecution,
+  saveHeldIntent,
+  type ResolveHeldApproval,
+} from "../workflow/held-intent.js";
+import {
   BusinessAuthorityResolver,
   type AuthorizedRecordFacts,
   type BusinessOperation,
@@ -45,6 +51,7 @@ interface VersionedRecordFacts extends AuthorizedRecordFacts {
 export interface ProtectedCommand extends BusinessOperation {
   readonly id: string;
   readonly lockMode?: "effect";
+  readonly approval?: "required";
   lockScope?(tx: BusinessTransaction, resourceId?: string): Promise<void>;
   parse(raw: unknown): CommandInput;
   authorizationFields?(input: CommandInput): readonly string[];
@@ -107,6 +114,7 @@ export class ProtectedCommands {
       throw new CommandFailure(403, "FORBIDDEN");
     }
     const command = this.forCaller(commandId, principal.caller);
+    if (command.approval) throw new CommandFailure(409, "APPROVAL_REQUIRED");
     if (typeof key !== "string" || !/^[A-Za-z0-9_-]{16,128}$/.test(key))
       throw new CommandFailure(400, "INVALID_REQUEST");
     const request = commandEnvelope(command, body);
@@ -193,6 +201,98 @@ export class ProtectedCommands {
     );
   }
 
+  async holdForWorkflow(
+    principal: VerifiedBusinessPrincipal,
+    businessId: unknown,
+    runId: unknown,
+    key: unknown,
+    body: unknown,
+    resolve: ResolveHeldApproval,
+  ) {
+    if (
+      principal.active !== true ||
+      principal.caller !== "operator" ||
+      !isPlatformId(principal.userId) ||
+      !isPlatformId(businessId) ||
+      !isPlatformId(runId)
+    )
+      throw new CommandFailure(403, "FORBIDDEN");
+    if (typeof key !== "string" || !/^[A-Za-z0-9_-]{16,128}$/.test(key))
+      throw new CommandFailure(400, "INVALID_REQUEST");
+    const { commandId, stepKey, ...envelope } = objectInput(body);
+    if (
+      typeof commandId !== "string" ||
+      typeof stepKey !== "string" ||
+      !/^[a-z][a-z0-9_-]{0,63}$/.test(stepKey)
+    )
+      throw new CommandFailure(422, "VALIDATION_FAILED");
+    const command = this.forCaller(commandId, "operator");
+    const request = commandEnvelope(command, envelope);
+    const { resourceId, expectedVersion, input } = request;
+    const read = command.loadRecord;
+    if (
+      command.approval !== "required" ||
+      !command.allowedCallers.includes("workflow") ||
+      !read ||
+      !resourceId ||
+      expectedVersion === undefined
+    )
+      throw new CommandFailure(403, "FORBIDDEN");
+    const fields = [
+      ...(command.authorizationFields?.(input) ?? Object.keys(input)),
+    ].sort();
+    const binding = {
+      runId,
+      stepKey,
+      commandId,
+      resourceId,
+      expectedVersion,
+      input,
+      fields,
+    };
+    const digest = heldDigest(commandId, request);
+    return withVerifiedBusinessContext(
+      this.pool,
+      { businessId, actorId: principal.userId, caller: "operator" },
+      async (tx) => {
+        await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [
+          "op:directory:" + businessId,
+        ]);
+        const record = await read(tx, businessId, resourceId);
+        for (const field of fields.length ? fields : [undefined]) {
+          const allowed = await this.resolver.evaluateScoped(
+            tx,
+            principal,
+            businessId,
+            command,
+            { resourceId, ...(field === undefined ? {} : { field }) },
+            async () => record,
+          );
+          if (!allowed.allowed) throw new CommandFailure(403, "FORBIDDEN");
+        }
+        try {
+          return await recordBusinessCommand(
+            tx,
+            "workflow.intent.hold@1",
+            directoryDigest(key),
+            directoryDigest(canonical(binding)),
+            async (effectId) => {
+              if (record?.version !== expectedVersion)
+                throw new CommandFailure(412, "VERSION_CONFLICT");
+              return saveHeldIntent(tx, binding, effectId, digest, resolve);
+            },
+          );
+        } catch (error) {
+          if (error instanceof DirectoryConflict)
+            throw new CommandFailure(409, "IDEMPOTENCY_CONFLICT");
+          if (error instanceof DirectoryAlreadyProcessed)
+            throw new CommandFailure(409, "ALREADY_PROCESSED");
+          throw error;
+        }
+      },
+    );
+  }
+
   async dispatchWorkflow(
     authority: WorkflowAuthority,
     worker: BusinessAuthority,
@@ -201,8 +301,13 @@ export class ProtectedCommands {
     stepKey: string,
     commandId: string,
     body: unknown,
+    heldIntentId?: string,
   ) {
     const command = this.forCaller(commandId, "workflow");
+    if (command.approval && !isPlatformId(heldIntentId))
+      throw new CommandFailure(409, "APPROVAL_REQUIRED");
+    if (!command.approval && heldIntentId !== undefined)
+      throw new CommandFailure(403, "FORBIDDEN");
     const request = commandEnvelope(command, body);
     if (!request.resourceId || !command.loadRecord)
       throw new CommandFailure(403, "FORBIDDEN");
@@ -222,6 +327,7 @@ export class ProtectedCommands {
           Object.keys(request.input),
       },
       async (tx, scope) => {
+        await command.lockScope?.(tx, resourceId);
         const record = await read(tx, tx.businessId, resourceId);
         if (
           record?.businessId !== tx.businessId ||
@@ -235,7 +341,18 @@ export class ProtectedCommands {
           effectId: scope.effectId,
           actingUserId: scope.startingUserId,
         });
+        if (heldIntentId)
+          await recordHeldExecution(tx, heldIntentId, scope.effectId);
       },
+      heldIntentId
+        ? (tx, scope) =>
+            checkHeldIntent(
+              tx,
+              heldIntentId,
+              scope,
+              heldDigest(commandId, request),
+            )
+        : undefined,
     );
   }
 
@@ -303,5 +420,16 @@ function canonical(value: JsonValue): string {
       .map((key) => JSON.stringify(key) + ":" + canonical(record[key]!))
       .join(",") +
     "}"
+  );
+}
+
+function heldDigest(commandId: string, request: CommandEnvelope) {
+  return directoryDigest(
+    canonical({
+      commandId,
+      input: request.input,
+      resourceId: request.resourceId ?? null,
+      expectedVersion: request.expectedVersion ?? null,
+    }),
   );
 }

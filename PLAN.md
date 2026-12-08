@@ -5,8 +5,8 @@
 - **Branch** `OP` in the separate `gym-OP` worktree.
 - **Existing application** `main` at `0786222`, pushed before the clean branch.
 - **Clean baseline** `b8d3309`, with only `ARCHITECTURE.md` inherited.
-- **Current checkpoint** P3-15 verified. Verified protected task claims, explicit delegation acceptance, immutable votes, any/all/threshold approval outcomes and server deadlines. Tests rejected self-approval, foreign task openings, unauthorized acceptance, duplicate/conflicting votes and expired claims. Native independent PostgreSQL sessions confirmed simultaneous claims commit one claimant and one audit row. Open tasks keep their workflow run unfinished. Held intent and execution authorization are P3-16.
-- **Next task** P3-16 bind approved intents to the exact command input and version, then recheck live authority and the worker fence before execution. Verify idempotent recovery and an authorized run timeline.
+- **Current checkpoint** P3-18 verified. Scoped workspace projects eligible inbox tasks with current server action and version, private actor drafts, and independent partial failures. Flutter tests passed loading, forbidden, pending, confirmation and autosave. Loopback tests denied foreign and stale actions, denied unauthorized field clears, and verified idempotent saves, explicit clears, and partial reads with synthetic data. File attachment and operational Submit follow their own contracts.
+- **Next task** P3-17 finish the Android shell device suite, then P3-19 implement permanent QR purpose resolution and same-session continuation.
 - **Authority** [Target architecture](ARCHITECTURE.md), sections 13–15. Legacy `CONTEXT.md` is preserved on `main`.
 - **Current limit** No legacy data migration, OP schema execution, live credentials, provisioning or deployment. Local verification used disposable in-memory and loopback PostgreSQL fixtures.
 
@@ -242,6 +242,8 @@ npm start
 ```
 
 From `apps/mobile`, run `flutter pub get`, `flutter analyze --no-pub` and `flutter test --no-pub` for the Flutter draft controls and HTTP adapter.
+
+For the Android operator shell, run `flutter build apk --debug --no-pub` and `flutter test integration_test/operator_shell_device_test.dart -d <android-device-id> --no-pub` from `apps/mobile`. The device suite uses synthetic data and exercises the native secure vault and the Google bridge without a live account. An authorized live build needs the HTTPS API origin in `OP_API_ORIGIN` and the public Google server client ID in `OP_GOOGLE_SERVER_CLIENT_ID` via Dart defines. An authorized iOS build also needs the public iOS client ID and reversed client ID in `OP_GOOGLE_IOS_CLIENT_ID` and `OP_GOOGLE_IOS_REVERSED_CLIENT_ID` as Xcode build settings.
 
 For the native race checks, set `OP_NATIVE_PG_BIN` to a local PostgreSQL binary directory containing `initdb` and `pg_ctl`, then run `npm run test:native`. The harness creates its own loopback cluster and loads the synthetic fixture only.
 
@@ -688,13 +690,13 @@ Deliver a publishable configured module and a secure customer QR journey.
 - 📎 **Evidence** AC-14.
 - 📍 **Checkpoint** Verified protected task claims, explicit delegation acceptance, immutable votes, any/all/threshold approval outcomes and server deadlines. Tests rejected self-approval, foreign task openings, unauthorized acceptance, duplicate/conflicting votes and expired claims. Native independent PostgreSQL sessions confirmed simultaneous claims commit one claimant and one audit row. Open tasks keep their workflow run unfinished. Held intent and execution authorization are P3-16.
 
-### 🔹 P3-16 · Build held intents and run recovery
+### ✅ P3-16 · Build held intents and run recovery
 
-- [ ] 🛠️ Exact intent bind, live revalidation, typed run progress and audited recovery.
+- [x] 🛠️ Exact intent bind, live revalidation, typed run progress and audited recovery.
 - 🔗 **Order** After the relevant outputs of P3-15 are available.
 - 🧪 **Verify** Change state or worker claim after approval and observe conflict safely.
 - 📎 **Evidence** AC-20 and AC-21.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Verified protected intent creation, server-resolved approval policy, separate authorized vote, exact input/version/step binding, stale lease denial and one durable execution receipt. Added scoped timelines and audited retry of exhausted transient work with a fresh retry allowance and monotonic claim generation. Tests denied uncertain external retries and foreign access and preserved one effect after acknowledgement retry. Live workflow publication and provider reconciliation remain separate.
 
 ### 🔹 P3-17 · Build Flutter app shell
 
@@ -702,15 +704,15 @@ Deliver a publishable configured module and a secure customer QR journey.
 - 🔗 **Order** After the relevant outputs of P3-16 are available.
 - 🧪 **Verify** Use Android or iOS test targets and verify Business cache separation.
 - 📎 **Evidence** AC-07 and AC-15.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Verified the Operator API scope and navigation contract with non-bypass synthetic PostgreSQL roles. Flutter now has secure refresh storage, nonce-bound Google bridges, a localized shell, Business switching and stale read-only presentation. The Android emulator is booted and its device suite is building.
 
-### 🔹 P3-18 · Build Flutter operator workspace
+### ✅ P3-18 · Build Flutter operator workspace
 
-- [ ] 🛠️ Scoped combined workspace, drafts, inbox and action views.
+- [x] 🛠️ Scoped combined workspace, drafts, inbox and action views.
 - 🔗 **Order** After the relevant outputs of P3-17 are available.
 - 🧪 **Verify** Check loading, forbidden, pending, partial and confirmed behaviors.
 - 📎 **Evidence** AC-14 and AC-24.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Scoped workspace projects eligible inbox tasks with current server action and version, private actor drafts, and independent partial failures. Flutter tests passed loading, forbidden, pending, confirmation and autosave. Loopback tests denied foreign and stale actions, denied unauthorized field clears, and verified idempotent saves, explicit clears, and partial reads with synthetic data. File attachment and operational Submit follow their own contracts.
 
 ### 🔹 P3-19 · Build React customer QR channel
 
@@ -1202,3 +1204,9 @@ Keep later work behind the owner's current scope.
 - 2026-12-08 · P3-15 · Adding protected task and approval transitions with authorized eligible actors, immutable outcomes, optimistic versions and server deadlines.
 - 2026-12-08 · P3-15 · Verified protected task claims, explicit delegation acceptance, immutable votes, any/all/threshold approval outcomes and server deadlines. Tests rejected self-approval, foreign task openings, unauthorized acceptance, duplicate/conflicting votes and expired claims. Native independent PostgreSQL sessions confirmed simultaneous claims commit one claimant and one audit row. Open tasks keep their workflow run unfinished. Held intent and execution authorization are P3-16.
 - 2026-12-08 · Builder and workflow regression · 51 Node and 4 Flutter tests passed. Native PostgreSQL verified publication contention, both event/wait arrival orders and task claim contention, plus allocator restart, final-owner and queue lease regressions. Build, type checks, formatters, Flutter analysis, dependency audit and staged whitespace checks passed. Workflow-specific publication and held intent execution remain upcoming.
+- 2026-12-08 · P3-16 · Binding opted-in commands to immutable workflow intent, target, version and input. Approval remains a separate task vote. Worker execution will check that binding under the existing lease and expose a scoped timeline and audited recovery.
+- 2026-12-08 · P3-16 · Verified protected intent creation, server-resolved approval policy, separate authorized vote, exact input/version/step binding, stale lease denial and one durable execution receipt. Added scoped timelines and audited retry of exhausted transient work with a fresh retry allowance and monotonic claim generation. Tests denied uncertain external retries and foreign access and preserved one effect after acknowledgement retry. Live workflow publication and provider reconciliation remain separate.
+- 2026-12-08 · P3-17 · Building mobile session and Business discovery transport, device secure storage, localized navigation and explicit stale read-only state. Using the existing Android emulator and synthetic sessions for verification.
+- 2026-12-08 · P3-17 · Verified the Operator API scope and navigation contract with non-bypass synthetic PostgreSQL roles. Flutter now has secure refresh storage, nonce-bound Google bridges, a localized shell, Business switching and stale read-only presentation. The Android emulator is booted and its device suite is building.
+- 2026-12-08 · P3-18 · Building scoped workspace sections for private drafts and eligible workflow tasks, with server-derived actions and independent unavailable states. Android shell verification is running in parallel.
+- 2026-12-08 · P3-18 · Scoped workspace projects eligible inbox tasks with current server action and version, private actor drafts, and independent partial failures. Flutter tests passed loading, forbidden, pending, confirmation and autosave. Loopback tests denied foreign and stale actions, denied unauthorized field clears, and verified idempotent saves, explicit clears, and partial reads with synthetic data. File attachment and operational Submit follow their own contracts.

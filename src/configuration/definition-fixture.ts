@@ -115,12 +115,24 @@ export async function configurationFixture(
       sessions,
     },
     { pool, sessions, cursorKey: randomBytes(32) },
+    undefined,
+    { sessions, discoveryPool: pool, businessPool: pool },
   );
   t.after(() => app.close());
   await app.listen(0, "127.0.0.1");
   const { port } = (app.getHttpServer() as Server).address() as AddressInfo;
   return {
     pool,
+    workspace(
+      businessId: string,
+      suffix = "",
+      actor: keyof typeof tokens = "owner",
+    ) {
+      return fetch(
+        `http://127.0.0.1:${port}/v1/operator/businesses/${businessId}/workspace${suffix}`,
+        { headers: { Authorization: "Bearer " + tokens[actor] } },
+      );
+    },
     diff(
       businessId: string,
       moduleId: string,
