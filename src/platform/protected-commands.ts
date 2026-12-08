@@ -1,4 +1,4 @@
-﻿import {
+import {
   BusinessAuthorityResolver,
   type AuthorizedRecordFacts,
   type BusinessOperation,
@@ -45,6 +45,7 @@ interface VersionedRecordFacts extends AuthorizedRecordFacts {
 export interface ProtectedCommand extends BusinessOperation {
   readonly id: string;
   parse(raw: unknown): CommandInput;
+  authorizationFields?(input: CommandInput): readonly string[];
   loadRecord?: (
     sql: ReadOnlyQueries,
     businessId: string,
@@ -107,7 +108,11 @@ export class ProtectedCommands {
     if (typeof key !== "string" || !/^[A-Za-z0-9_-]{16,128}$/.test(key))
       throw new CommandFailure(400, "INVALID_REQUEST");
     const request = commandEnvelope(command, body);
-    const fields = Object.keys(request.input).sort();
+    const fields = (
+      command.authorizationFields?.(request.input) ?? Object.keys(request.input)
+    )
+      .slice()
+      .sort();
     return withVerifiedBusinessContext(
       this.pool,
       { businessId, actorId: principal.userId, caller: principal.caller },
@@ -200,7 +205,9 @@ export class ProtectedCommands {
         stepKey,
         commandId,
         resourceId,
-        fields: Object.keys(request.input),
+        fields:
+          command.authorizationFields?.(request.input) ??
+          Object.keys(request.input),
       },
       async (tx, scope) => {
         const record = await read(tx, tx.businessId, resourceId);

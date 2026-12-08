@@ -1,4 +1,4 @@
-﻿import "reflect-metadata";
+import "reflect-metadata";
 import { VersioningType } from "@nestjs/common";
 import { HttpAdapterHost, NestFactory } from "@nestjs/core";
 import { NodeAdapter, type NestNodeApplication } from "@nestjs/platform-node";
@@ -11,12 +11,17 @@ import {
   ProtectedCommandHttpModule,
   type ProtectedCommandHttpOptions,
 } from "./protected-command-http.js";
+import {
+  RecordRelationsHttpModule,
+  type RecordRelationsHttpOptions,
+} from "./record-relations-http.js";
 import { AppModule } from "./app.module.js";
 import { HttpErrorFilter } from "./http-error.filter.js";
 
 export async function createApplication(
   identity?: IdentityHttpOptions,
   commands?: ProtectedCommandHttpOptions,
+  recordRelations?: RecordRelationsHttpOptions,
 ): Promise<NestNodeApplication> {
   const app = await NestFactory.create<NestNodeApplication>(
     {
@@ -24,6 +29,9 @@ export async function createApplication(
       imports: [
         ...(identity ? [IdentityHttpModule.register(identity)] : []),
         ...(commands ? [ProtectedCommandHttpModule.register(commands)] : []),
+        ...(recordRelations
+          ? [RecordRelationsHttpModule.register(recordRelations)]
+          : []),
       ],
     },
     new NodeAdapter(),

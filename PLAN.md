@@ -5,8 +5,8 @@
 - **Branch** `OP` in the separate `gym-OP` worktree.
 - **Existing application** `main` at `0786222`, pushed before the clean branch.
 - **Clean baseline** `b8d3309`, with only `ARCHITECTURE.md` inherited.
-- **Current checkpoint** P2-22 verified. Phase 2 local exit verified: 33 tests passed, including tenant fencing, final-owner protection, rollback/retry and existing versioned HTTP and wire contracts. Native PostgreSQL 18.7 passed independent ID allocation with restart, simultaneous owner removal and fenced worker contention. Type checking, formatting, production dependency audit and privilege review passed. The deployment schema, live providers and rolling release compatibility remain unverified.
-- **Next task** P3-01 build the Business-scoped definition registry with immutable published versions and stable field IDs. Verify that rename and archive preserve records and field history.
+- **Current checkpoint** P3-08 verified. Verified auth-scoped synthetic scenarios bound to the draft revision. Tests covered accepted, invalid and denied inputs, replay and conflict, foreign/stale definitions, fixed-clock notification scheduling, uncertain payments and mismatched expected outcomes. The fixture confirmed zero operational records and provider outbox effects. Workflow-specific scenarios still need the workflow engine and publication gate.
+- **Next task** P3-09 implement explicit atomic publication and restoration. Recheck preview evidence and transitive affected scope, then race an affected start against publication and verify unrelated work can proceed. Return to P3-02 after publication and activation support is available for the full visual journey.
 - **Authority** [Target architecture](ARCHITECTURE.md), sections 13–15. Legacy `CONTEXT.md` is preserved on `main`.
 - **Current limit** No legacy data migration, OP schema execution, live credentials, provisioning or deployment. Local verification used disposable in-memory and loopback PostgreSQL fixtures.
 
@@ -227,6 +227,10 @@ Starting a run requires current Business membership/ownership and current permis
 
 Synthetic tests cover scope reset, immutable committed effects, duplicate requests, stale leases and current HTTP/DTO compatibility. The native harness covers separate PostgreSQL connections, lock contention and cluster restart. Before a pilot, the actual schema, deployed role assignments, real provider connections and rolling-client compatibility still require their own verification.
 
+### 🧩 Builder implementation boundary
+
+Configuration revisions, workflow dependency declarations, historical record links and synthetic preview evidence are append-only. Runtime command and read routes resolve current authority in the requested Business, and calculations and reverse links authorize referenced values before use. The local active and published states are synthetic fixtures. Before the visual blank-module journey can close, P3-09 must run the publication gate and P3-11 must prove activation. Representative device checks and live environment validation remain later checkpoints.
+
 ### 🧰 Current OP commands
 
 ```text
@@ -236,6 +240,8 @@ npm run type-check
 npm test
 npm start
 ```
+
+From `apps/mobile`, run `flutter pub get`, `flutter analyze --no-pub` and `flutter test --no-pub` for the Flutter draft controls and HTTP adapter.
 
 For the native race checks, set `OP_NATIVE_PG_BIN` to a local PostgreSQL binary directory containing `initdb` and `pg_ctl`, then run `npm run test:native`. The harness creates its own loopback cluster and loads the synthetic fixture only.
 
@@ -562,13 +568,13 @@ Build shared runtime controls without touching existing data.
 
 Deliver a publishable configured module and a secure customer QR journey.
 
-### 🔹 P3-01 · Build definition registry
+### ✅ P3-01 · Build definition registry
 
-- [ ] 🛠️ Immutable published versions and stable field identifiers.
+- [x] 🛠️ Immutable published versions and stable field identifiers.
 - 🔗 **Order** Prior phase exit and applicable architecture gate.
 - 🧪 **Verify** Rename and archive without losing records or field history.
 - 📎 **Evidence** AC-04.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Verified protected HTTP rename and archive append whole immutable revisions with stable field IDs, actor and durable effect links. The original label and value still resolve through a pinned synthetic published record. Tests passed for stale edits, exact replay, conflicting requests, delegated field scope, foreign IDs, and runtime attempts to overwrite or publish. The schema draft was not applied; live publication remains P3-09.
 
 ### 🔹 P3-02 · Implement blank module creation
 
@@ -576,55 +582,55 @@ Deliver a publishable configured module and a secure customer QR journey.
 - 🔗 **Order** After the relevant outputs of P3-01 are available.
 - 🧪 **Verify** Create a working module from blank using only visual controls.
 - 📎 **Evidence** AC-03.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Protected HTTP creates a scoped module draft, stable type and fields once. Flutter widget tests cover guided editing, keeping the retry key after uncertain delivery, and dropping old-Business responses. A Dart loopback test verified the transport. Keep this checkpoint open for a published module and related records through visual controls, which need P3-04, P3-08, P3-09 and P3-11. The draft contract is ready for P3-03.
 
-### 🔹 P3-03 · Validate fields and custom stages
+### ✅ P3-03 · Validate fields and custom stages
 
-- [ ] 🛠️ Typed values, uniqueness, statuses and conditional requirements.
+- [x] 🛠️ Typed values, uniqueness, statuses and conditional requirements.
 - 🔗 **Order** After the relevant outputs of P3-02 are available.
 - 🧪 **Verify** Reject over-limit input and protected state mutation through custom fields.
 - 📎 **Evidence** AC-14 and AC-20.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Verified protected API authoring of typed defaults and conditional stage requirements. Record creation requires a current active pinned publication and checks field/stage permissions, exact INR and decimal values, calendar dates, required values and scoped transactional uniqueness. Synthetic tests verified draft and foreign type denials, stale revisions, hidden or archived fields, protected-state input rejection, exact replay and rollback after a unique conflict. Choice, media, relationships and calculations still use their own implementation gates. Publication/activation was fixture-seeded.
 
-### 🔹 P3-04 · Implement relationship validation
+### ✅ P3-04 · Implement relationship validation
 
-- [ ] 🛠️ Cardinality, same-Business reference and reverse view.
+- [x] 🛠️ Cardinality, same-Business reference and reverse view.
 - 🔗 **Order** After the relevant outputs of P3-03 are available.
 - 🧪 **Verify** Reject invalid links and preserve relation history under retries.
 - 📎 **Evidence** AC-04 and AC-05.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Verified protected relationship authoring and record creation with one-to-one, one-to-many and many-to-many constraints. Tests denied foreign targets, wrong target types, duplicates, unauthorized targets, draft-only fields and stale configuration. The reverse route rechecks both record permissions and the source field, suppresses hidden links, and retains prior links after archival and replay. Checked against synthetic published data; production publication and query performance remain open.
 
-### 🔹 P3-05 · Build calculations
+### ✅ P3-05 · Build calculations
 
-- [ ] 🛠️ Typed arithmetic, date operations and related aggregates.
+- [x] 🛠️ Typed arithmetic, date operations and related aggregates.
 - 🔗 **Order** After the relevant outputs of P3-04 are available.
 - 🧪 **Verify** Check cycles, missing values, limits and permission-filtered derivation.
 - 📎 **Evidence** AC-14.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Verified protected calculation authoring and reads pinned to a record publication. Tests passed for exact decimals, calendar date differences, missing inputs, division faults, cycle detection, bounded expression traversal, and related aggregates filtered by current record and field permissions. Draft formulas stay unavailable on published records until publication. Required formulas in future command/action specifications use the evaluation outcome; the current authoring surface creates read-only formulas.
 
-### 🔹 P3-06 · Build queries and saved views
+### ✅ P3-06 · Build queries and saved views
 
-- [ ] 🛠️ Stable cursors, typed filters, authorized search and preference storage.
+- [x] 🛠️ Stable cursors, typed filters, authorized search and preference storage.
 - 🔗 **Order** After the relevant outputs of P3-05 are available.
 - 🧪 **Verify** Test sorted ties, forbidden fields and stale visibility.
 - 📎 **Evidence** AC-05 and AC-24.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Verified scoped list queries with typed equality, text search, stable timestamp/ID sort, and signed cursors bound to actor, Business, type, definition and criteria. Tests checked cross-Business denial, tied timestamps, tampered or foreign cursors, live revocation between pages, hidden filter values, saved-view privacy and replay. Custom column sorting, multiple-version rollout and representative scale measurements remain open.
 
-### 🔹 P3-07 · Build draft and dependency diff
+### ✅ P3-07 · Build draft and dependency diff
 
-- [ ] 🛠️ Scoped draft, where-used, impact and conflict display.
+- [x] 🛠️ Scoped draft, where-used, impact and conflict display.
 - 🔗 **Order** After the relevant outputs of P3-06 are available.
 - 🧪 **Verify** Verify authorized dependency results and transitive calculation/workflow impacts.
 - 📎 **Evidence** AC-14.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Verified draft/published field diffs, broken-reference warnings and transitive where-used across related module calculations and declared workflow field dependencies. Tests rejected foreign modules, omitted hidden paths, and excluded superseded workflows. Workflow dependency rows were synthetic; workflow authoring will populate them at P3-12.
 
-### 🔹 P3-08 · Build synthetic preview
+### ✅ P3-08 · Build synthetic preview
 
-- [ ] 🛠️ Saved scenarios, simulated providers and controllable clock.
+- [x] 🛠️ Saved scenarios, simulated providers and controllable clock.
 - 🔗 **Order** After the relevant outputs of P3-07 are available.
 - 🧪 **Verify** Verify no operational writes or delivery from preview and required negative cases pass.
 - 📎 **Evidence** AC-04 and AC-14.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Verified auth-scoped synthetic scenarios bound to the draft revision. Tests covered accepted, invalid and denied inputs, replay and conflict, foreign/stale definitions, fixed-clock notification scheduling, uncertain payments and mismatched expected outcomes. The fixture confirmed zero operational records and provider outbox effects. Workflow-specific scenarios still need the workflow engine and publication gate.
 
 ### 🔹 P3-09 · Build publication transitions
 
@@ -1162,3 +1168,20 @@ Keep later work behind the owner's current scope.
 - 2026-12-08 · P2-20 · Verified current start authorization versus pinned Business, workflow/command version, record, fields and actor facts. Staff revocation denies new work; declared continuation with a current worker claim survives. Foreign resources, undeclared descendants, stale claims and rolled-back writes were denied or recovered without duplicated effects.
 - 2026-12-08 · P2-21 · Verified versioned typed commands through a real authenticated loopback HTTP route and pinned worker entry. Tests reject forged callers, unsupported import/workflow entry, foreign ownership, hidden input, stale versions and conflicting retries. Successful replay preserves one effect, and worker completion retains the original actor.
 - 2026-12-08 · P2-22 · Phase 2 local exit verified: 33 tests passed, including tenant fencing, final-owner protection, rollback/retry and existing versioned HTTP and wire contracts. Native PostgreSQL 18.7 passed independent ID allocation with restart, simultaneous owner removal and fenced worker contention. Type checking, formatting, production dependency audit and privilege review passed. The deployment schema, live providers and rolling release compatibility remain unverified.
+- 2026-12-08 · P3-01 · Designing append-only configuration revisions, stable Business and module-bound field IDs, and a published revision reference for records. Current owners and explicitly delegated operators use the existing protected dispatcher. Preview and publication stay gated by P3-08 and P3-09.
+- 2026-12-08 · P3-01 · Verified protected HTTP rename and archive append whole immutable revisions with stable field IDs, actor and durable effect links. The original label and value still resolve through a pinned synthetic published record. Tests passed for stale edits, exact replay, conflicting requests, delegated field scope, foreign IDs, and runtime attempts to overwrite or publish. The schema draft was not applied; live publication remains P3-09.
+- 2026-12-08 · P3-02 · Adding the operator-only blank module draft command, a stable custom record type ID, and a guided Flutter form with a restricted field palette. A request keeps the same idempotency key across uncertain delivery. Publication and operational records depend on later checkpoints.
+- 2026-12-08 · P3-02 · Protected HTTP creates a scoped module draft, stable type and fields once. Flutter widget tests cover guided editing, keeping the retry key after uncertain delivery, and dropping old-Business responses. A Dart loopback test verified the transport. Keep this checkpoint open for a published module and related records through visual controls, which need P3-04, P3-08, P3-09 and P3-11. The draft contract is ready for P3-03.
+- 2026-12-08 · P3-03 · Adding strict typed values, required/default rules, stage-conditional requirements and transaction-safe uniqueness. The custom-record command requires an active published type; the local fixture supplies that state independently of later publication and activation commands.
+- 2026-12-08 · P3-03 · Verified protected API authoring of typed defaults and conditional stage requirements. Record creation requires a current active pinned publication and checks field/stage permissions, exact INR and decimal values, calendar dates, required values and scoped transactional uniqueness. Synthetic tests verified draft and foreign type denials, stale revisions, hidden or archived fields, protected-state input rejection, exact replay and rollback after a unique conflict. Choice, media, relationships and calculations still use their own implementation gates. Publication/activation was fixture-seeded.
+- 2026-12-08 · P3-04 · Adding explicit typed relation definitions and append-only link rows. The source create command will require field permission and target record read permission, validate same-Business type bindings, and enforce cardinality transactionally. Reverse reads will apply current permission on both records and the source relationship field.
+- 2026-12-08 · P3-04 · Verified protected relationship authoring and record creation with one-to-one, one-to-many and many-to-many constraints. Tests denied foreign targets, wrong target types, duplicates, unauthorized targets, draft-only fields and stale configuration. The reverse route rechecks both record permissions and the source field, suppresses hidden links, and retains prior links after archival and replay. Checked against synthetic published data; production publication and query performance remain open.
+- 2026-12-08 · P3-05 · Implementing bounded typed expressions, exact arithmetic and permission-filtered related aggregates. Calculations read the pinned definition and values for each record and distinguish missing data from arithmetic faults.
+- 2026-12-08 · P3-05 · Verified protected calculation authoring and reads pinned to a record publication. Tests passed for exact decimals, calendar date differences, missing inputs, division faults, cycle detection, bounded expression traversal, and related aggregates filtered by current record and field permissions. Draft formulas stay unavailable on published records until publication. Required formulas in future command/action specifications use the evaluation outcome; the current authoring surface creates read-only formulas.
+- 2026-12-08 · P3-06 · Adding saved query preferences and a protected record list using an active type version, Business-scoped cursors and live row/field checks. Search and filters will use typed fields and preserve visibility when access changes.
+- 2026-12-08 · P3-06 · Verified scoped list queries with typed equality, text search, stable timestamp/ID sort, and signed cursors bound to actor, Business, type, definition and criteria. Tests checked cross-Business denial, tied timestamps, tampered or foreign cursors, live revocation between pages, hidden filter values, saved-view privacy and replay. Custom column sorting, multiple-version rollout and representative scale measurements remain open.
+- 2026-12-08 · P3-07 · Building current draft and published snapshot comparison with stable field IDs, reverse dependencies and transitive impact results. Read paths must resolve current Business and field authority independently of the requested draft.
+- 2026-12-08 · P3-07 · Verified draft/published field diffs, broken-reference warnings and transitive where-used across related module calculations and declared workflow field dependencies. Tests rejected foreign modules, omitted hidden paths, and excluded superseded workflows. Workflow dependency rows were synthetic; workflow authoring will populate them at P3-12.
+- 2026-12-08 · P3-08 · Adding reproducible draft preview scenarios with synthetic inputs, a fixed clock and expected outcomes. The preview command will persist scenario evidence without querying or mutating operational records or invoking live providers.
+- 2026-12-08 · P3-08 · Verified auth-scoped synthetic scenarios bound to the draft revision. Tests covered accepted, invalid and denied inputs, replay and conflict, foreign/stale definitions, fixed-clock notification scheduling, uncertain payments and mismatched expected outcomes. The fixture confirmed zero operational records and provider outbox effects. Workflow-specific scenarios still need the workflow engine and publication gate.
+- 2026-12-08 · Phase 3 builder regression · 42 Node checks and 3 Flutter checks passed. Type checking, Prettier, Flutter analysis, Dart formatting, production dependency audit and staged whitespace review passed. The native PostgreSQL fixture reverified independent allocator persistence, final-owner contention and fenced worker claims. P3-02 remains open for the published visual flow. P3-09 is next.

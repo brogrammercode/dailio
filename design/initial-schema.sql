@@ -670,4 +670,268 @@ GRANT INSERT (id,business_id,run_id,step_key,parent_step_key,command_id,resource
   ON op.workflow_run_steps TO op_business_runtime;
 GRANT UPDATE (completed_at) ON op.workflow_run_steps TO op_worker_runtime;
 
+-- Configuration registry. Every authoring command appends an auditable revision.
+CREATE TABLE op.config_modules (
+  id op.platform_id PRIMARY KEY,
+  business_id op.platform_id NOT NULL REFERENCES op.businesses(id),
+  UNIQUE (business_id,id)
+);
+CREATE TABLE op.custom_record_types (
+  id op.platform_id PRIMARY KEY,
+  business_id op.platform_id NOT NULL,
+  module_id op.platform_id NOT NULL,
+  label text NOT NULL CHECK (char_length(label) BETWEEN 1 AND 120),
+  FOREIGN KEY (business_id,module_id) REFERENCES op.config_modules(business_id,id),
+  UNIQUE (business_id,id),
+  UNIQUE (business_id,module_id,id)
+);
+CREATE TABLE op.module_fields (
+  id op.platform_id PRIMARY KEY,
+  business_id op.platform_id NOT NULL,
+  module_id op.platform_id NOT NULL,
+  record_type_id op.platform_id NOT NULL,
+  kind text NOT NULL CHECK (kind IN ('short-text','long-text','integer','decimal','money','date','time','boolean','single-choice','multiple-choice','file','url','relationship','calculated')),
+  FOREIGN KEY (business_id,module_id) REFERENCES op.config_modules(business_id,id),
+  FOREIGN KEY (business_id,module_id,record_type_id) REFERENCES op.custom_record_types(business_id,module_id,id),
+  UNIQUE (business_id,module_id,id),
+  UNIQUE (business_id,module_id,record_type_id,id)
+);
+CREATE TABLE op.module_revisions (
+  business_id op.platform_id NOT NULL,
+  module_id op.platform_id NOT NULL,
+  revision integer NOT NULL CHECK (revision > 0),
+  label text NOT NULL CHECK (char_length(label) BETWEEN 1 AND 120),
+  created_by op.platform_id NOT NULL REFERENCES op.users(id),
+  changed_by op.platform_id NOT NULL REFERENCES op.users(id),
+  changed_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  effect_id op.platform_id NOT NULL UNIQUE,
+  change_kind text NOT NULL CHECK (change_kind IN ('module_created','field_added','field_renamed','field_archived')),
+  target_field_id op.platform_id,
+  fields jsonb NOT NULL CHECK (jsonb_typeof(fields) = 'object'),
+  stages jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(stages) = 'array'),
+  CHECK ((change_kind='module_created') = (target_field_id IS NULL)),
+  FOREIGN KEY (business_id,module_id) REFERENCES op.config_modules(business_id,id),
+  FOREIGN KEY (business_id,module_id,target_field_id) REFERENCES op.module_fields(business_id,module_id,id),
+  FOREIGN KEY (business_id,changed_by,effect_id) REFERENCES op.directory_commands(business_id,actor_id,id)
+    DEFERRABLE INITIALLY DEFERRED,
+  PRIMARY KEY (business_id,module_id,revision)
+);
+CREATE TABLE op.module_publications (
+  business_id op.platform_id NOT NULL,
+  module_id op.platform_id NOT NULL,
+  revision integer NOT NULL,
+  published_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  FOREIGN KEY (business_id,module_id,revision) REFERENCES op.module_revisions(business_id,module_id,revision),
+  PRIMARY KEY (business_id,module_id,revision)
+);
+
+ALTER TABLE op.config_modules ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.config_modules FORCE ROW LEVEL SECURITY;
+CREATE POLICY config_modules_scope ON op.config_modules TO op_business_runtime
+  USING (business_id = nullif(current_setting('dailio.business_id', true), ''))
+  WITH CHECK (business_id = nullif(current_setting('dailio.business_id', true), ''));
+
+ALTER TABLE op.custom_record_types ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.custom_record_types FORCE ROW LEVEL SECURITY;
+CREATE POLICY custom_record_types_scope ON op.custom_record_types TO op_business_runtime
+  USING (business_id = nullif(current_setting('dailio.business_id', true), ''))
+  WITH CHECK (business_id = nullif(current_setting('dailio.business_id', true), ''));
+
+ALTER TABLE op.module_fields ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.module_fields FORCE ROW LEVEL SECURITY;
+CREATE POLICY module_fields_scope ON op.module_fields TO op_business_runtime
+  USING (business_id = nullif(current_setting('dailio.business_id', true), ''))
+  WITH CHECK (business_id = nullif(current_setting('dailio.business_id', true), ''));
+
+ALTER TABLE op.module_revisions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.module_revisions FORCE ROW LEVEL SECURITY;
+CREATE POLICY module_revisions_scope ON op.module_revisions TO op_business_runtime
+  USING (business_id = nullif(current_setting('dailio.business_id', true), ''))
+  WITH CHECK (business_id = nullif(current_setting('dailio.business_id', true), '')
+              AND changed_by = nullif(current_setting('dailio.actor_id', true), ''));
+
+ALTER TABLE op.module_publications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.module_publications FORCE ROW LEVEL SECURITY;
+CREATE POLICY module_publications_scope ON op.module_publications FOR SELECT TO op_business_runtime
+  USING (business_id = nullif(current_setting('dailio.business_id', true), ''));
+
+GRANT SELECT ON op.config_modules, op.custom_record_types, op.module_fields, op.module_revisions, op.module_publications TO op_business_runtime;
+GRANT INSERT ON op.config_modules, op.custom_record_types, op.module_fields, op.module_revisions TO op_business_runtime;
+
+-- A ready activation selects exactly one pinned publication per module.
+CREATE TABLE op.module_activations (
+  business_id op.platform_id NOT NULL,
+  module_id op.platform_id NOT NULL,
+  revision integer NOT NULL,
+  disabled_at timestamptz,
+  PRIMARY KEY (business_id,module_id),
+  FOREIGN KEY (business_id,module_id,revision) REFERENCES op.module_publications(business_id,module_id,revision)
+);
+CREATE TABLE op.custom_records (
+  id op.platform_id PRIMARY KEY,
+  business_id op.platform_id NOT NULL,
+  module_id op.platform_id NOT NULL,
+  record_type_id op.platform_id NOT NULL,
+  revision integer NOT NULL,
+  stage_id op.platform_id,
+  values jsonb NOT NULL CHECK (jsonb_typeof(values) = 'object'),
+  created_by op.platform_id NOT NULL REFERENCES op.users(id),
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  effect_id op.platform_id NOT NULL UNIQUE,
+  FOREIGN KEY (business_id,module_id,revision) REFERENCES op.module_publications(business_id,module_id,revision),
+  FOREIGN KEY (business_id,module_id,record_type_id) REFERENCES op.custom_record_types(business_id,module_id,id),
+  FOREIGN KEY (business_id,created_by,effect_id) REFERENCES op.directory_commands(business_id,actor_id,id)
+    DEFERRABLE INITIALLY DEFERRED,
+  UNIQUE (business_id,module_id,record_type_id,id),
+  UNIQUE (business_id,module_id,record_type_id,id,revision),
+  UNIQUE (business_id,record_type_id,id)
+);
+CREATE TABLE op.custom_unique_values (
+  business_id op.platform_id NOT NULL,
+  module_id op.platform_id NOT NULL,
+  record_type_id op.platform_id NOT NULL,
+  field_id op.platform_id NOT NULL,
+  value_digest text NOT NULL CHECK (value_digest ~ '^[0-9a-f]{64}$'),
+  record_id op.platform_id NOT NULL,
+  PRIMARY KEY (business_id,record_type_id,field_id,value_digest),
+  FOREIGN KEY (business_id,module_id,record_type_id,field_id) REFERENCES op.module_fields(business_id,module_id,record_type_id,id),
+  FOREIGN KEY (business_id,module_id,record_type_id,record_id) REFERENCES op.custom_records(business_id,module_id,record_type_id,id)
+);
+ALTER TABLE op.module_activations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.module_activations FORCE ROW LEVEL SECURITY;
+CREATE POLICY module_activations_scope ON op.module_activations FOR SELECT TO op_business_runtime
+  USING (business_id = nullif(current_setting('dailio.business_id', true), ''));
+
+ALTER TABLE op.custom_records ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.custom_records FORCE ROW LEVEL SECURITY;
+CREATE POLICY custom_records_scope ON op.custom_records TO op_business_runtime
+  USING (business_id = nullif(current_setting('dailio.business_id', true), ''))
+  WITH CHECK (business_id = nullif(current_setting('dailio.business_id', true), '')
+              AND created_by = nullif(current_setting('dailio.actor_id', true), ''));
+
+ALTER TABLE op.custom_unique_values ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.custom_unique_values FORCE ROW LEVEL SECURITY;
+CREATE POLICY custom_unique_values_scope ON op.custom_unique_values FOR INSERT TO op_business_runtime
+  WITH CHECK (business_id = nullif(current_setting('dailio.business_id', true), ''));
+
+GRANT SELECT ON op.module_activations TO op_business_runtime;
+GRANT INSERT ON op.custom_records, op.custom_unique_values TO op_business_runtime;
+
+CREATE TABLE op.module_relationships (
+  field_id op.platform_id PRIMARY KEY,
+  business_id op.platform_id NOT NULL,
+  module_id op.platform_id NOT NULL,
+  source_type_id op.platform_id NOT NULL,
+  target_type_id op.platform_id NOT NULL,
+  cardinality text NOT NULL CHECK (cardinality IN ('one-to-one','one-to-many','many-to-many')),
+  FOREIGN KEY (business_id,module_id,source_type_id,field_id) REFERENCES op.module_fields(business_id,module_id,record_type_id,id),
+  FOREIGN KEY (business_id,target_type_id) REFERENCES op.custom_record_types(business_id,id),
+  UNIQUE (business_id,module_id,source_type_id,field_id,target_type_id,cardinality)
+);
+CREATE TABLE op.custom_record_links (
+  id op.platform_id PRIMARY KEY,
+  business_id op.platform_id NOT NULL,
+  module_id op.platform_id NOT NULL,
+  source_type_id op.platform_id NOT NULL,
+  source_record_id op.platform_id NOT NULL,
+  source_revision integer NOT NULL,
+  field_id op.platform_id NOT NULL,
+  target_type_id op.platform_id NOT NULL,
+  target_record_id op.platform_id NOT NULL,
+  cardinality text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  FOREIGN KEY (business_id,module_id,source_type_id,source_record_id,source_revision) REFERENCES op.custom_records(business_id,module_id,record_type_id,id,revision),
+  FOREIGN KEY (business_id,target_type_id,target_record_id) REFERENCES op.custom_records(business_id,record_type_id,id),
+  FOREIGN KEY (business_id,module_id,source_type_id,field_id,target_type_id,cardinality) REFERENCES op.module_relationships(business_id,module_id,source_type_id,field_id,target_type_id,cardinality),
+  UNIQUE (business_id,source_record_id,field_id,target_record_id)
+);
+CREATE UNIQUE INDEX op_relationship_single_target ON op.custom_record_links (business_id,field_id,source_record_id) WHERE cardinality='one-to-one';
+CREATE UNIQUE INDEX op_relationship_single_source ON op.custom_record_links (business_id,field_id,target_record_id) WHERE cardinality IN ('one-to-one','one-to-many');
+CREATE INDEX op_relationship_incoming ON op.custom_record_links (business_id,target_record_id,id);
+
+ALTER TABLE op.module_relationships ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.module_relationships FORCE ROW LEVEL SECURITY;
+CREATE POLICY module_relationships_scope ON op.module_relationships TO op_business_runtime
+  USING (business_id = nullif(current_setting('dailio.business_id', true), ''))
+  WITH CHECK (business_id = nullif(current_setting('dailio.business_id', true), ''));
+
+ALTER TABLE op.custom_record_links ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.custom_record_links FORCE ROW LEVEL SECURITY;
+CREATE POLICY custom_record_links_scope ON op.custom_record_links TO op_business_runtime
+  USING (business_id = nullif(current_setting('dailio.business_id', true), ''))
+  WITH CHECK (business_id = nullif(current_setting('dailio.business_id', true), ''));
+
+GRANT SELECT, INSERT ON op.module_relationships, op.custom_record_links TO op_business_runtime;
+GRANT SELECT (id,business_id,module_id,record_type_id,revision,values,created_by,created_at) ON op.custom_records TO op_business_runtime;
+
+CREATE TABLE op.custom_record_views (
+  id op.platform_id PRIMARY KEY,
+  business_id op.platform_id NOT NULL,
+  module_id op.platform_id NOT NULL,
+  record_type_id op.platform_id NOT NULL,
+  actor_id op.platform_id NOT NULL REFERENCES op.users(id),
+  definition_revision integer NOT NULL,
+  label text NOT NULL CHECK (char_length(label) BETWEEN 1 AND 120),
+  criteria jsonb NOT NULL CHECK (jsonb_typeof(criteria)='object'),
+  effect_id op.platform_id NOT NULL UNIQUE,
+  UNIQUE (business_id,record_type_id,actor_id,label),
+  FOREIGN KEY (business_id,module_id,record_type_id) REFERENCES op.custom_record_types(business_id,module_id,id),
+  FOREIGN KEY (business_id,module_id,definition_revision) REFERENCES op.module_publications(business_id,module_id,revision),
+  FOREIGN KEY (business_id,actor_id,effect_id) REFERENCES op.directory_commands(business_id,actor_id,id)
+    DEFERRABLE INITIALLY DEFERRED
+);
+CREATE INDEX op_records_type_created ON op.custom_records (business_id,record_type_id,created_at,id);
+ALTER TABLE op.custom_record_views ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.custom_record_views FORCE ROW LEVEL SECURITY;
+CREATE POLICY custom_record_views_scope ON op.custom_record_views TO op_business_runtime
+  USING (business_id = nullif(current_setting('dailio.business_id', true), '')
+         AND actor_id = nullif(current_setting('dailio.actor_id', true), ''))
+  WITH CHECK (business_id = nullif(current_setting('dailio.business_id', true), '')
+              AND actor_id = nullif(current_setting('dailio.actor_id', true), ''));
+GRANT SELECT, INSERT ON op.custom_record_views TO op_business_runtime;
+
+CREATE TABLE op.workflow_field_dependencies (
+  business_id op.platform_id NOT NULL,
+  workflow_version_id op.platform_id NOT NULL,
+  module_id op.platform_id NOT NULL,
+  field_id op.platform_id NOT NULL,
+  PRIMARY KEY (business_id,workflow_version_id,field_id),
+  FOREIGN KEY (business_id,workflow_version_id) REFERENCES op.workflow_definition_versions(business_id,id),
+  FOREIGN KEY (business_id,module_id,field_id) REFERENCES op.module_fields(business_id,module_id,id)
+);
+CREATE INDEX op_workflow_dependency_field ON op.workflow_field_dependencies (business_id,field_id,workflow_version_id);
+ALTER TABLE op.workflow_field_dependencies ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.workflow_field_dependencies FORCE ROW LEVEL SECURITY;
+CREATE POLICY workflow_field_dependencies_scope ON op.workflow_field_dependencies FOR SELECT TO op_business_runtime
+  USING (business_id = nullif(current_setting('dailio.business_id', true), ''));
+GRANT SELECT ON op.workflow_field_dependencies TO op_business_runtime;
+
+CREATE TABLE op.preview_scenarios (
+  id op.platform_id PRIMARY KEY,
+  business_id op.platform_id NOT NULL,
+  module_id op.platform_id NOT NULL,
+  revision integer NOT NULL,
+  record_type_id op.platform_id NOT NULL,
+  actor_id op.platform_id NOT NULL REFERENCES op.users(id),
+  scenario jsonb NOT NULL CHECK (jsonb_typeof(scenario)='object'),
+  simulated_at timestamptz NOT NULL,
+  expected text NOT NULL CHECK (expected IN ('accepted','denied','invalid')),
+  outcome text NOT NULL CHECK (outcome IN ('accepted','denied','invalid')),
+  passed boolean NOT NULL,
+  simulated_effects jsonb NOT NULL CHECK (jsonb_typeof(simulated_effects)='array'),
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  effect_id op.platform_id NOT NULL UNIQUE,
+  FOREIGN KEY (business_id,module_id,revision) REFERENCES op.module_revisions(business_id,module_id,revision),
+  FOREIGN KEY (business_id,module_id,record_type_id) REFERENCES op.custom_record_types(business_id,module_id,id),
+  FOREIGN KEY (business_id,actor_id,effect_id) REFERENCES op.directory_commands(business_id,actor_id,id)
+    DEFERRABLE INITIALLY DEFERRED
+);
+CREATE INDEX op_preview_scenario_revision ON op.preview_scenarios (business_id,module_id,revision,created_at,id);
+ALTER TABLE op.preview_scenarios ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.preview_scenarios FORCE ROW LEVEL SECURITY;
+CREATE POLICY preview_scenarios_scope ON op.preview_scenarios FOR INSERT TO op_business_runtime
+  WITH CHECK (business_id = nullif(current_setting('dailio.business_id', true), '')
+              AND actor_id = nullif(current_setting('dailio.actor_id', true), ''));
+GRANT INSERT ON op.preview_scenarios TO op_business_runtime;
+
 COMMIT;

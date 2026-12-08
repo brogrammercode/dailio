@@ -1,4 +1,4 @@
-﻿import {
+import {
   Body,
   Controller,
   Header,
@@ -37,12 +37,10 @@ class OperatorCommandController {
     @Param("commandId") commandId: string,
     @Body() body: unknown,
   ) {
-    const token =
-      typeof authorization === "string"
-        ? /^Bearer ([A-Za-z0-9_-]{43})$/i.exec(authorization)?.[1]
-        : undefined;
-    const actor = token && (await this.options.sessions.authenticate(token));
-    if (!actor) throw new UnauthorizedException();
+    const actor = await requireOperatorSession(
+      this.options.sessions,
+      authorization,
+    );
     return this.options.commands.dispatch(
       { userId: actor.userId, active: true, caller: "operator" },
       businessId,
@@ -62,4 +60,17 @@ export class ProtectedCommandHttpModule {
       providers: [{ provide: commandOptions, useValue: options }],
     };
   }
+}
+
+export async function requireOperatorSession(
+  sessions: ProtectedCommandHttpOptions["sessions"],
+  authorization: unknown,
+) {
+  const token =
+    typeof authorization === "string"
+      ? /^Bearer ([A-Za-z0-9_-]{43})$/i.exec(authorization)?.[1]
+      : undefined;
+  const actor = token && (await sessions.authenticate(token));
+  if (!actor) throw new UnauthorizedException();
+  return actor;
 }
