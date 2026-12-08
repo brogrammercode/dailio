@@ -1,3 +1,9 @@
+import { workflowTaskCommands } from "../workflow/tasks.js";
+import { saveWorkflowDraft } from "../workflow/workflow-draft.js";
+import type { WorkflowCatalogue } from "../workflow/definition-validator.js";
+import { activateModule, disableModule } from "./module-activation.js";
+import { previewTemplate, applyTemplate } from "./templates.js";
+import { publishModule, restoreModuleDraft } from "./publication.js";
 import { runSyntheticPreview } from "./synthetic-preview.js";
 import { saveRecordView } from "./record-queries.js";
 import { addCalculation } from "./record-calculation.js";
@@ -14,4 +20,15 @@ export const configurationCommands = [
   addCalculation,
   saveRecordView,
   runSyntheticPreview,
+  publishModule,
+  restoreModuleDraft,
+  previewTemplate,
+  applyTemplate,
+  activateModule,
+  disableModule,
+  ...workflowTaskCommands,
 ];
+
+export function configurationCommandCatalogue(workflows: WorkflowCatalogue) {
+  return [...configurationCommands, saveWorkflowDraft(workflows)];
+}

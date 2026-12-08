@@ -1,3 +1,5 @@
+import { moduleReadiness } from "./module-readiness.js";
+import { lockPublicationScopes } from "../platform/publication-locks.js";
 import {
   storeRelationshipLinks,
   verifyRelationshipTargets,
@@ -52,6 +54,15 @@ interface PublishedField {
 
 export const createCustomRecord: ProtectedCommand = {
   id: "custom-record.create@1",
+  lockMode: "effect",
+  async lockScope(tx, resourceId) {
+    if (!resourceId) return rejectField();
+    const current = await loadActiveType(tx, tx.businessId, resourceId);
+    if (current)
+      await lockPublicationScopes(tx, tx.businessId, "module", [
+        current.module_id,
+      ]);
+  },
   permission: "custom.records.create",
   resourceKind: "custom-record-type",
   requiresRecord: true,
@@ -97,6 +108,14 @@ export const createCustomRecord: ProtectedCommand = {
     const active = await loadActiveType(tx, tx.businessId, resourceId);
     if (!active || active.revision !== expectedVersion)
       throw new CommandFailure(412, "VERSION_CONFLICT");
+    const readiness = await moduleReadiness(
+      tx,
+      tx.businessId,
+      active.module_id,
+      active.revision,
+    );
+    if (!Object.values(readiness).every(Boolean))
+      throw new CommandFailure(409, "MODULE_NOT_READY");
     const stageId = input.stageId ?? active.stages[0]?.id ?? null;
     if (
       stageId !== null &&

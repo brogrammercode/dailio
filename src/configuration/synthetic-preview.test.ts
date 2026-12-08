@@ -20,6 +20,7 @@ CREATE TABLE op.preview_scenarios (
   record_type_id text NOT NULL,
   actor_id text NOT NULL ,
   scenario jsonb NOT NULL CHECK (jsonb_typeof(scenario)='object'),
+  scenario_label text NOT NULL,
   simulated_at timestamptz NOT NULL,
   expected text NOT NULL CHECK (expected IN ('accepted','denied','invalid')),
   outcome text NOT NULL CHECK (outcome IN ('accepted','denied','invalid')),

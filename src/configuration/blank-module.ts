@@ -1,6 +1,8 @@
+import type { BusinessTransaction } from "../platform/business-transaction.js";
 import {
   objectInput,
   type ProtectedCommand,
+  type CommandInput,
 } from "../platform/protected-commands.js";
 import { allocatePlatformId } from "../platform/id-allocator.js";
 import {
@@ -89,71 +91,79 @@ export const blankModuleCommand: ProtectedCommand = {
       stages: stageLabels,
     };
   },
-  async execute(tx, { effectId, input }) {
-    const moduleId = await allocatePlatformId(tx);
-    const recordTypeId = await allocatePlatformId(tx);
-    const stages = new Map<string, string>();
-    for (const label of input.stages as readonly string[])
-      stages.set(label, await allocatePlatformId(tx));
-
-    await tx.query(
-      "INSERT INTO op.config_modules (id,business_id) VALUES ($1,$2)",
-      [moduleId, tx.businessId],
-    );
-    await tx.query(
-      "INSERT INTO op.custom_record_types (id,business_id,module_id,label) VALUES ($1,$2,$3,$4)",
-      [recordTypeId, tx.businessId, moduleId, input.recordTypeLabel],
-    );
-
-    const draftFields = input.fields as unknown as readonly DraftField[];
-    const fields = [];
-    const snapshot = Object.create(null) as Record<
-      string,
-      FieldRules & { label: string; archived: boolean }
-    >;
-    for (const {
-      label,
-      kind,
-      required,
-      requiredIn,
-      unique,
-      defaultValue,
-    } of draftFields) {
-      const id = await allocatePlatformId(tx);
-      await tx.query(
-        "INSERT INTO op.module_fields (id,business_id,module_id,record_type_id,kind) VALUES ($1,$2,$3,$4,$5)",
-        [id, tx.businessId, moduleId, recordTypeId, kind],
-      );
-      fields.push({ id, label, kind });
-      snapshot[id] = {
-        label,
-        archived: false,
-        required,
-        unique,
-        requiredIn: requiredIn.map((stage) => stages.get(stage)!),
-        ...(defaultValue === undefined ? {} : { defaultValue }),
-      };
-    }
-    const stageList = [...stages].map(([label, id]) => ({ id, label }));
-    await tx.query(
-      `INSERT INTO op.module_revisions (business_id,module_id,revision,label,created_by,changed_by,effect_id,change_kind,fields,stages)
-       VALUES ($1,$2,1,$3,$4,$4,$5,'module_created',$6::jsonb,$7::jsonb)`,
-      [
-        tx.businessId,
-        moduleId,
-        input.label,
-        tx.actorId,
-        effectId,
-        JSON.stringify(snapshot),
-        JSON.stringify(stageList),
-      ],
-    );
-    return {
-      id: moduleId,
-      recordTypeId,
-      version: 1,
-      fields,
-      stages: stageList,
-    };
+  execute(tx, { effectId, input }) {
+    return createModuleDraft(tx, input, effectId);
   },
 };
+
+export async function createModuleDraft(
+  tx: BusinessTransaction,
+  input: CommandInput,
+  effectId: string,
+) {
+  const moduleId = await allocatePlatformId(tx);
+  const recordTypeId = await allocatePlatformId(tx);
+  const stages = new Map<string, string>();
+  for (const label of input.stages as readonly string[])
+    stages.set(label, await allocatePlatformId(tx));
+
+  await tx.query(
+    "INSERT INTO op.config_modules (id,business_id) VALUES ($1,$2)",
+    [moduleId, tx.businessId],
+  );
+  await tx.query(
+    "INSERT INTO op.custom_record_types (id,business_id,module_id,label) VALUES ($1,$2,$3,$4)",
+    [recordTypeId, tx.businessId, moduleId, input.recordTypeLabel],
+  );
+
+  const draftFields = input.fields as unknown as readonly DraftField[];
+  const fields = [];
+  const snapshot = Object.create(null) as Record<
+    string,
+    FieldRules & { label: string; archived: boolean }
+  >;
+  for (const {
+    label,
+    kind,
+    required,
+    requiredIn,
+    unique,
+    defaultValue,
+  } of draftFields) {
+    const id = await allocatePlatformId(tx);
+    await tx.query(
+      "INSERT INTO op.module_fields (id,business_id,module_id,record_type_id,kind) VALUES ($1,$2,$3,$4,$5)",
+      [id, tx.businessId, moduleId, recordTypeId, kind],
+    );
+    fields.push({ id, label, kind });
+    snapshot[id] = {
+      label,
+      archived: false,
+      required,
+      unique,
+      requiredIn: requiredIn.map((stage) => stages.get(stage)!),
+      ...(defaultValue === undefined ? {} : { defaultValue }),
+    };
+  }
+  const stageList = [...stages].map(([label, id]) => ({ id, label }));
+  await tx.query(
+    `INSERT INTO op.module_revisions (business_id,module_id,revision,label,created_by,changed_by,effect_id,change_kind,fields,stages)
+       VALUES ($1,$2,1,$3,$4,$4,$5,'module_created',$6::jsonb,$7::jsonb)`,
+    [
+      tx.businessId,
+      moduleId,
+      input.label,
+      tx.actorId,
+      effectId,
+      JSON.stringify(snapshot),
+      JSON.stringify(stageList),
+    ],
+  );
+  return {
+    id: moduleId,
+    recordTypeId,
+    version: 1,
+    fields,
+    stages: stageList,
+  };
+}

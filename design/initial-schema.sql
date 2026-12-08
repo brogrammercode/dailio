@@ -704,12 +704,15 @@ CREATE TABLE op.module_revisions (
   created_by op.platform_id NOT NULL REFERENCES op.users(id),
   changed_by op.platform_id NOT NULL REFERENCES op.users(id),
   changed_at timestamptz NOT NULL DEFAULT clock_timestamp(),
-  effect_id op.platform_id NOT NULL UNIQUE,
-  change_kind text NOT NULL CHECK (change_kind IN ('module_created','field_added','field_renamed','field_archived')),
+  effect_id op.platform_id NOT NULL,
+  UNIQUE (business_id,module_id,effect_id),
+  change_kind text NOT NULL CHECK (change_kind IN ('module_created','field_added','field_renamed','field_archived','module_restored')),
   target_field_id op.platform_id,
   fields jsonb NOT NULL CHECK (jsonb_typeof(fields) = 'object'),
   stages jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(stages) = 'array'),
-  CHECK ((change_kind='module_created') = (target_field_id IS NULL)),
+  restored_from integer,
+  CHECK ((change_kind IN ('module_created','module_restored')) = (target_field_id IS NULL)),
+  CHECK ((change_kind='module_restored') = (restored_from IS NOT NULL)),
   FOREIGN KEY (business_id,module_id) REFERENCES op.config_modules(business_id,id),
   FOREIGN KEY (business_id,module_id,target_field_id) REFERENCES op.module_fields(business_id,module_id,id),
   FOREIGN KEY (business_id,changed_by,effect_id) REFERENCES op.directory_commands(business_id,actor_id,id)
@@ -721,6 +724,10 @@ CREATE TABLE op.module_publications (
   module_id op.platform_id NOT NULL,
   revision integer NOT NULL,
   published_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  published_by op.platform_id NOT NULL REFERENCES op.users(id),
+  effect_id op.platform_id NOT NULL UNIQUE,
+  FOREIGN KEY (business_id,published_by,effect_id) REFERENCES op.directory_commands(business_id,actor_id,id)
+    DEFERRABLE INITIALLY DEFERRED,
   FOREIGN KEY (business_id,module_id,revision) REFERENCES op.module_revisions(business_id,module_id,revision),
   PRIMARY KEY (business_id,module_id,revision)
 );
@@ -814,7 +821,11 @@ ALTER TABLE op.custom_unique_values FORCE ROW LEVEL SECURITY;
 CREATE POLICY custom_unique_values_scope ON op.custom_unique_values FOR INSERT TO op_business_runtime
   WITH CHECK (business_id = nullif(current_setting('dailio.business_id', true), ''));
 
+CREATE POLICY module_activation_revision_scope ON op.module_activations FOR UPDATE TO op_business_runtime
+  USING (business_id=nullif(current_setting('dailio.business_id',true),''))
+  WITH CHECK (business_id=nullif(current_setting('dailio.business_id',true),''));
 GRANT SELECT ON op.module_activations TO op_business_runtime;
+GRANT UPDATE (revision) ON op.module_activations TO op_business_runtime;
 GRANT INSERT ON op.custom_records, op.custom_unique_values TO op_business_runtime;
 
 CREATE TABLE op.module_relationships (
@@ -914,6 +925,7 @@ CREATE TABLE op.preview_scenarios (
   record_type_id op.platform_id NOT NULL,
   actor_id op.platform_id NOT NULL REFERENCES op.users(id),
   scenario jsonb NOT NULL CHECK (jsonb_typeof(scenario)='object'),
+  scenario_label text NOT NULL,
   simulated_at timestamptz NOT NULL,
   expected text NOT NULL CHECK (expected IN ('accepted','denied','invalid')),
   outcome text NOT NULL CHECK (outcome IN ('accepted','denied','invalid')),
@@ -933,5 +945,362 @@ CREATE POLICY preview_scenarios_scope ON op.preview_scenarios FOR INSERT TO op_b
   WITH CHECK (business_id = nullif(current_setting('dailio.business_id', true), '')
               AND actor_id = nullif(current_setting('dailio.actor_id', true), ''));
 GRANT INSERT ON op.preview_scenarios TO op_business_runtime;
+
+CREATE TABLE op.module_ongoing_work (
+  business_id op.platform_id NOT NULL,
+  module_id op.platform_id NOT NULL,
+  revision integer NOT NULL,
+  work_id op.platform_id NOT NULL,
+  kind text NOT NULL CHECK (kind IN ('attendance','subscription','approval','workflow-review')),
+  started_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  finished_at timestamptz,
+  PRIMARY KEY (business_id,module_id,work_id),
+  FOREIGN KEY (business_id,module_id,revision) REFERENCES op.module_publications(business_id,module_id,revision)
+);
+CREATE INDEX op_work_module_open ON op.module_ongoing_work (business_id,module_id) WHERE finished_at IS NULL;
+ALTER TABLE op.module_ongoing_work ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.module_ongoing_work FORCE ROW LEVEL SECURITY;
+CREATE POLICY module_work_scope ON op.module_ongoing_work TO op_business_runtime
+  USING (business_id=nullif(current_setting('dailio.business_id',true),''))
+  WITH CHECK (business_id=nullif(current_setting('dailio.business_id',true),''));
+GRANT SELECT, INSERT ON op.module_ongoing_work TO op_business_runtime;
+GRANT UPDATE (finished_at) ON op.module_ongoing_work TO op_business_runtime;
+
+ALTER TABLE op.module_revisions ADD FOREIGN KEY (business_id,module_id,restored_from) REFERENCES op.module_publications(business_id,module_id,revision);
+CREATE POLICY module_publications_insert ON op.module_publications FOR INSERT TO op_business_runtime
+  WITH CHECK (business_id=nullif(current_setting('dailio.business_id',true),'')
+              AND published_by=nullif(current_setting('dailio.actor_id',true),''));
+GRANT INSERT ON op.module_publications TO op_business_runtime;
+CREATE POLICY preview_evidence_scope ON op.preview_scenarios FOR SELECT TO op_business_runtime
+  USING (business_id=nullif(current_setting('dailio.business_id',true),''));
+GRANT SELECT (id,business_id,module_id,revision,record_type_id,scenario_label,expected,outcome,passed,created_at)
+  ON op.preview_scenarios TO op_business_runtime;
+
+CREATE TABLE op.template_versions (
+  id op.platform_id PRIMARY KEY,
+  label text NOT NULL CHECK (char_length(label) BETWEEN 1 AND 120),
+  blueprint jsonb NOT NULL CHECK (jsonb_typeof(blueprint)='object')
+);
+CREATE TABLE op.template_previews (
+  id op.platform_id PRIMARY KEY,
+  business_id op.platform_id NOT NULL REFERENCES op.businesses(id),
+  actor_id op.platform_id NOT NULL REFERENCES op.users(id),
+  template_version_id op.platform_id NOT NULL REFERENCES op.template_versions(id),
+  UNIQUE (business_id,actor_id,id),
+  FOREIGN KEY (business_id,actor_id,id) REFERENCES op.directory_commands(business_id,actor_id,id)
+    DEFERRABLE INITIALLY DEFERRED
+);
+CREATE TABLE op.template_applications (
+  id op.platform_id PRIMARY KEY,
+  business_id op.platform_id NOT NULL,
+  actor_id op.platform_id NOT NULL,
+  preview_id op.platform_id NOT NULL,
+  UNIQUE (business_id,actor_id,preview_id),
+  FOREIGN KEY (business_id,actor_id,preview_id) REFERENCES op.template_previews(business_id,actor_id,id),
+  FOREIGN KEY (business_id,actor_id,id) REFERENCES op.directory_commands(business_id,actor_id,id)
+    DEFERRABLE INITIALLY DEFERRED
+);
+CREATE TABLE op.module_qr_purposes (
+  id op.platform_id PRIMARY KEY,
+  business_id op.platform_id NOT NULL,
+  module_id op.platform_id NOT NULL,
+  purpose text NOT NULL CHECK (purpose='custom-form'),
+  label text NOT NULL CHECK (char_length(label) BETWEEN 1 AND 120),
+  FOREIGN KEY (business_id,module_id) REFERENCES op.config_modules(business_id,id)
+);
+ALTER TABLE op.template_previews ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.template_previews FORCE ROW LEVEL SECURITY;
+CREATE POLICY template_previews_scope ON op.template_previews TO op_business_runtime
+  USING (business_id=nullif(current_setting('dailio.business_id',true),'')
+         AND actor_id=nullif(current_setting('dailio.actor_id',true),''))
+  WITH CHECK (business_id=nullif(current_setting('dailio.business_id',true),'')
+              AND actor_id=nullif(current_setting('dailio.actor_id',true),''));
+ALTER TABLE op.template_applications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.template_applications FORCE ROW LEVEL SECURITY;
+CREATE POLICY template_applications_scope ON op.template_applications FOR INSERT TO op_business_runtime
+  WITH CHECK (business_id=nullif(current_setting('dailio.business_id',true),'')
+              AND actor_id=nullif(current_setting('dailio.actor_id',true),''));
+ALTER TABLE op.module_qr_purposes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.module_qr_purposes FORCE ROW LEVEL SECURITY;
+CREATE POLICY module_qr_purposes_scope ON op.module_qr_purposes TO op_business_runtime
+  USING (business_id=nullif(current_setting('dailio.business_id',true),''))
+  WITH CHECK (business_id=nullif(current_setting('dailio.business_id',true),''));
+CREATE POLICY template_role_permissions_insert ON op.staff_role_permissions FOR INSERT TO op_business_runtime
+  WITH CHECK (business_id=nullif(current_setting('dailio.business_id',true),'')
+    AND field_name='' AND (permission,resource_kind) IN (('custom.records.create','custom-record-type'),
+      ('custom.records.list','custom-record-type'),('custom.records.read','custom-record')));
+GRANT SELECT ON op.template_versions TO op_business_runtime;
+GRANT SELECT, INSERT ON op.template_previews TO op_business_runtime;
+GRANT INSERT ON op.template_applications, op.module_qr_purposes, op.staff_roles, op.staff_role_permissions TO op_business_runtime;
+
+
+CREATE TABLE op.business_entitlements (
+  business_id op.platform_id NOT NULL REFERENCES op.businesses(id),
+  capability text NOT NULL,
+  starts_at timestamptz NOT NULL,
+  ends_at timestamptz,
+  revoked_at timestamptz,
+  PRIMARY KEY (business_id,capability),
+  CHECK (ends_at IS NULL OR ends_at>starts_at)
+);
+CREATE TABLE op.module_activation_providers (
+  business_id op.platform_id NOT NULL,
+  module_id op.platform_id NOT NULL,
+  provider_key text NOT NULL,
+  PRIMARY KEY (business_id,module_id,provider_key),
+  FOREIGN KEY (business_id,module_id) REFERENCES op.config_modules(business_id,id)
+);
+CREATE TABLE op.business_provider_readiness (
+  business_id op.platform_id NOT NULL REFERENCES op.businesses(id),
+  provider_key text NOT NULL,
+  verified_at timestamptz NOT NULL,
+  revoked_at timestamptz,
+  PRIMARY KEY (business_id,provider_key)
+);
+CREATE TABLE op.module_activation_attempts (
+  id op.platform_id PRIMARY KEY,
+  business_id op.platform_id NOT NULL,
+  module_id op.platform_id NOT NULL,
+  revision integer NOT NULL,
+  actor_id op.platform_id NOT NULL REFERENCES op.users(id),
+  state text NOT NULL CHECK (state IN ('pending','active','disabled')),
+  checks jsonb NOT NULL CHECK (jsonb_typeof(checks)='object'),
+  checked_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  FOREIGN KEY (business_id,module_id,revision) REFERENCES op.module_publications(business_id,module_id,revision),
+  FOREIGN KEY (business_id,actor_id,id) REFERENCES op.directory_commands(business_id,actor_id,id)
+    DEFERRABLE INITIALLY DEFERRED
+);
+ALTER TABLE op.business_entitlements ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.business_entitlements FORCE ROW LEVEL SECURITY;
+CREATE POLICY scoped_entitlement_read ON op.business_entitlements FOR SELECT TO op_business_runtime
+  USING (business_id=nullif(current_setting('dailio.business_id',true),''));
+ALTER TABLE op.module_activation_providers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.module_activation_providers FORCE ROW LEVEL SECURITY;
+CREATE POLICY scoped_required_provider_read ON op.module_activation_providers FOR SELECT TO op_business_runtime
+  USING (business_id=nullif(current_setting('dailio.business_id',true),''));
+ALTER TABLE op.business_provider_readiness ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.business_provider_readiness FORCE ROW LEVEL SECURITY;
+CREATE POLICY scoped_provider_readiness_read ON op.business_provider_readiness FOR SELECT TO op_business_runtime
+  USING (business_id=nullif(current_setting('dailio.business_id',true),''));
+ALTER TABLE op.module_activation_attempts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.module_activation_attempts FORCE ROW LEVEL SECURITY;
+CREATE POLICY scoped_activation_audit ON op.module_activation_attempts FOR INSERT TO op_business_runtime
+  WITH CHECK (business_id=nullif(current_setting('dailio.business_id',true),'')
+              AND actor_id=nullif(current_setting('dailio.actor_id',true),''));
+CREATE POLICY module_activations_insert ON op.module_activations FOR INSERT TO op_business_runtime
+  WITH CHECK (business_id=nullif(current_setting('dailio.business_id',true),''));
+GRANT SELECT ON op.business_entitlements, op.module_activation_providers, op.business_provider_readiness TO op_business_runtime;
+GRANT INSERT ON op.module_activations, op.module_activation_attempts TO op_business_runtime;
+GRANT UPDATE (disabled_at) ON op.module_activations TO op_business_runtime;
+
+
+CREATE TABLE op.workflow_graph_drafts (
+  id op.platform_id PRIMARY KEY,
+  business_id op.platform_id NOT NULL,
+  module_id op.platform_id NOT NULL,
+  module_revision integer NOT NULL,
+  author_id op.platform_id NOT NULL REFERENCES op.users(id),
+  effect_id op.platform_id NOT NULL UNIQUE,
+  label text NOT NULL CHECK (char_length(label) BETWEEN 1 AND 120),
+  trigger_key text NOT NULL,
+  emitted_keys text[] NOT NULL,
+  definition jsonb NOT NULL CHECK (jsonb_typeof(definition)='object'),
+  field_ids text[] NOT NULL,
+  UNIQUE (business_id,id),
+  FOREIGN KEY (business_id,module_id,module_revision) REFERENCES op.module_revisions(business_id,module_id,revision),
+  FOREIGN KEY (business_id,author_id,effect_id) REFERENCES op.directory_commands(business_id,actor_id,id)
+    DEFERRABLE INITIALLY DEFERRED
+);
+ALTER TABLE op.workflow_definition_versions ADD COLUMN graph_draft_id op.platform_id;
+ALTER TABLE op.workflow_definition_versions ADD FOREIGN KEY (business_id,graph_draft_id) REFERENCES op.workflow_graph_drafts(business_id,id);
+ALTER TABLE op.workflow_graph_drafts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.workflow_graph_drafts FORCE ROW LEVEL SECURITY;
+CREATE POLICY workflow_graph_drafts_read ON op.workflow_graph_drafts FOR SELECT TO op_business_runtime
+  USING (business_id=nullif(current_setting('dailio.business_id',true),''));
+CREATE POLICY workflow_graph_drafts_insert ON op.workflow_graph_drafts FOR INSERT TO op_business_runtime
+  WITH CHECK (business_id=nullif(current_setting('dailio.business_id',true),'')
+    AND author_id=nullif(current_setting('dailio.actor_id',true),''));
+GRANT SELECT, INSERT ON op.workflow_graph_drafts TO op_business_runtime;
+
+
+CREATE TABLE op.workflow_graph_progress (
+  business_id op.platform_id NOT NULL,
+  run_id op.platform_id NOT NULL,
+  definition jsonb NOT NULL CHECK (jsonb_typeof(definition)='object'),
+  state jsonb NOT NULL CHECK (jsonb_typeof(state)='object'),
+  jobs jsonb NOT NULL CHECK (jsonb_typeof(jobs)='object'),
+  bindings jsonb NOT NULL CHECK (jsonb_typeof(bindings)='object'),
+  PRIMARY KEY (business_id,run_id),
+  FOREIGN KEY (business_id,run_id) REFERENCES op.workflow_runs(business_id,id)
+);
+CREATE TABLE op.workflow_graph_decisions (
+  business_id op.platform_id NOT NULL,
+  run_id op.platform_id NOT NULL,
+  node_key text NOT NULL,
+  step_id op.platform_id NOT NULL,
+  outcome text NOT NULL CHECK (outcome IN ('success','failure')),
+  decided_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  PRIMARY KEY (business_id,run_id,node_key),
+  FOREIGN KEY (business_id,run_id,step_id) REFERENCES op.workflow_run_steps(business_id,run_id,id)
+);
+ALTER TABLE op.workflow_graph_progress ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.workflow_graph_progress FORCE ROW LEVEL SECURITY;
+CREATE POLICY workflow_graph_progress_scope ON op.workflow_graph_progress TO op_business_runtime,op_worker_runtime
+  USING (business_id=nullif(current_setting('dailio.business_id',true),''))
+  WITH CHECK (business_id=nullif(current_setting('dailio.business_id',true),''));
+ALTER TABLE op.workflow_graph_decisions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.workflow_graph_decisions FORCE ROW LEVEL SECURITY;
+CREATE POLICY workflow_graph_decisions_scope ON op.workflow_graph_decisions TO op_worker_runtime,op_business_runtime
+  USING (business_id=nullif(current_setting('dailio.business_id',true),''))
+  WITH CHECK (business_id=nullif(current_setting('dailio.business_id',true),''));
+GRANT SELECT ON op.workflow_graph_progress TO op_business_runtime,op_worker_runtime;
+GRANT INSERT ON op.workflow_graph_progress TO op_business_runtime;
+GRANT UPDATE (state) ON op.workflow_graph_progress TO op_worker_runtime;
+GRANT SELECT ON op.workflow_graph_decisions TO op_business_runtime;
+GRANT INSERT ON op.workflow_graph_decisions TO op_worker_runtime;
+GRANT UPDATE (finished_at) ON op.workflow_runs TO op_worker_runtime,op_business_runtime;
+GRANT INSERT (id,business_id,run_id,occurrence_key,due_at) ON op.workflow_jobs TO op_worker_runtime;
+CREATE POLICY graph_worker_job_insert ON op.workflow_jobs AS RESTRICTIVE FOR INSERT TO op_worker_runtime
+  WITH CHECK (occurrence_key LIKE 'graph-step:%' AND EXISTS (
+    SELECT 1 FROM op.workflow_graph_progress AS progress
+    WHERE progress.business_id=workflow_jobs.business_id AND progress.run_id=workflow_jobs.run_id
+      AND (progress.state->'ready') ? substring(occurrence_key from 12)
+      AND progress.jobs->>substring(occurrence_key from 12)=workflow_jobs.id
+  ));
+
+
+CREATE TABLE op.workflow_event_buffer (
+  business_id op.platform_id NOT NULL REFERENCES op.businesses(id),
+  id op.platform_id NOT NULL,
+  event_key text NOT NULL,
+  correlation_kind text NOT NULL CHECK (correlation_kind IN ('record','workflow')),
+  correlation_id op.platform_id NOT NULL,
+  occurred_at timestamptz NOT NULL,
+  received_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  CHECK (occurred_at<=received_at),
+  PRIMARY KEY (business_id,id)
+);
+CREATE TABLE op.workflow_waits (
+  business_id op.platform_id NOT NULL,
+  run_id op.platform_id NOT NULL,
+  node_key text NOT NULL,
+  event_key text NOT NULL,
+  correlation_kind text NOT NULL CHECK (correlation_kind IN ('record','workflow')),
+  correlation_id op.platform_id NOT NULL,
+  opened_at timestamptz NOT NULL,
+  due_at timestamptz NOT NULL CHECK (due_at>opened_at),
+  status text NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting','matched','timed-out')),
+  matched_event_id op.platform_id,
+  completed_at timestamptz,
+  PRIMARY KEY (business_id,run_id,node_key),
+  UNIQUE (business_id,run_id,matched_event_id),
+  FOREIGN KEY (business_id,run_id) REFERENCES op.workflow_runs(business_id,id),
+  FOREIGN KEY (business_id,matched_event_id) REFERENCES op.workflow_event_buffer(business_id,id),
+  CHECK ((status='matched')=(matched_event_id IS NOT NULL) AND (status='waiting')=(completed_at IS NULL))
+);
+CREATE INDEX op_event_match ON op.workflow_event_buffer(business_id,event_key,correlation_kind,correlation_id,occurred_at,received_at,id);
+CREATE INDEX op_pending_wait_match ON op.workflow_waits(business_id,event_key,correlation_kind,correlation_id,run_id) WHERE status='waiting';
+CREATE INDEX op_pending_wait_due ON op.workflow_waits(business_id,due_at,run_id) WHERE status='waiting';
+ALTER TABLE op.workflow_event_buffer ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.workflow_event_buffer FORCE ROW LEVEL SECURITY;
+CREATE POLICY workflow_event_buffer_scope ON op.workflow_event_buffer TO op_business_runtime,op_worker_runtime
+  USING (business_id=nullif(current_setting('dailio.business_id',true),''))
+  WITH CHECK (business_id=nullif(current_setting('dailio.business_id',true),''));
+ALTER TABLE op.workflow_waits ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.workflow_waits FORCE ROW LEVEL SECURITY;
+CREATE POLICY workflow_waits_scope ON op.workflow_waits TO op_business_runtime,op_worker_runtime
+  USING (business_id=nullif(current_setting('dailio.business_id',true),''))
+  WITH CHECK (business_id=nullif(current_setting('dailio.business_id',true),''));
+GRANT SELECT ON op.workflow_event_buffer,op.workflow_waits TO op_business_runtime,op_worker_runtime;
+GRANT INSERT ON op.workflow_event_buffer TO op_worker_runtime;
+GRANT INSERT ON op.workflow_waits TO op_business_runtime,op_worker_runtime;
+GRANT UPDATE (status,matched_event_id,completed_at) ON op.workflow_waits TO op_business_runtime,op_worker_runtime;
+
+
+CREATE TABLE op.workflow_tasks (
+  id op.platform_id PRIMARY KEY,
+  business_id op.platform_id NOT NULL,
+  run_id op.platform_id NOT NULL,
+  task_key text NOT NULL,
+  open_digest text NOT NULL CHECK (open_digest ~ '^[0-9a-f]{64}$'),
+  initiator_id op.platform_id NOT NULL REFERENCES op.users(id),
+  exclude_initiator boolean NOT NULL,
+  mode text NOT NULL CHECK (mode IN ('work','any','all','threshold')),
+  required_votes integer,
+  deadline_at timestamptz NOT NULL,
+  status text NOT NULL DEFAULT 'open',
+  claimant_id op.platform_id REFERENCES op.users(id),
+  version integer NOT NULL DEFAULT 1 CHECK (version>0),
+  CHECK ((mode='threshold')=(required_votes IS NOT NULL) AND (required_votes IS NULL OR required_votes>0)),
+  CHECK ((mode='work' AND status IN ('open','claimed','completed')) OR (mode<>'work' AND status IN ('open','approved','rejected'))),
+  CHECK ((status IN ('claimed','completed'))=(claimant_id IS NOT NULL)),
+  FOREIGN KEY (business_id,run_id) REFERENCES op.workflow_runs(business_id,id),
+  UNIQUE (business_id,id),
+  UNIQUE (business_id,run_id,task_key)
+);
+CREATE TABLE op.workflow_task_eligible (
+  business_id op.platform_id NOT NULL,
+  task_id op.platform_id NOT NULL,
+  user_id op.platform_id NOT NULL REFERENCES op.users(id),
+  PRIMARY KEY (business_id,task_id,user_id),
+  FOREIGN KEY (business_id,task_id) REFERENCES op.workflow_tasks(business_id,id)
+);
+CREATE TABLE op.workflow_task_delegations (
+  id op.platform_id PRIMARY KEY,
+  business_id op.platform_id NOT NULL,
+  task_id op.platform_id NOT NULL,
+  proposed_by op.platform_id NOT NULL,
+  recipient_id op.platform_id NOT NULL,
+  offered_version integer NOT NULL CHECK (offered_version>0),
+  accepted_at timestamptz,
+  CHECK (proposed_by<>recipient_id),
+  FOREIGN KEY (business_id,task_id,proposed_by) REFERENCES op.workflow_task_eligible(business_id,task_id,user_id),
+  FOREIGN KEY (business_id,task_id,recipient_id) REFERENCES op.workflow_task_eligible(business_id,task_id,user_id)
+);
+CREATE UNIQUE INDEX op_work_task_open_delegation ON op.workflow_task_delegations(business_id,task_id) WHERE accepted_at IS NULL;
+CREATE TABLE op.workflow_task_votes (
+  business_id op.platform_id NOT NULL,
+  task_id op.platform_id NOT NULL,
+  voter_id op.platform_id NOT NULL,
+  decision text NOT NULL CHECK (decision IN ('approve','reject')),
+  cast_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  PRIMARY KEY (business_id,task_id,voter_id),
+  FOREIGN KEY (business_id,task_id,voter_id) REFERENCES op.workflow_task_eligible(business_id,task_id,user_id)
+);
+CREATE TABLE op.workflow_task_history (
+  id op.platform_id PRIMARY KEY,
+  business_id op.platform_id NOT NULL,
+  task_id op.platform_id NOT NULL,
+  actor_id op.platform_id NOT NULL REFERENCES op.users(id),
+  action text NOT NULL CHECK (action IN ('claim','complete','delegate','accept-delegation','vote')),
+  task_version integer NOT NULL,
+  occurred_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  FOREIGN KEY (business_id,task_id) REFERENCES op.workflow_tasks(business_id,id),
+  FOREIGN KEY (business_id,actor_id,id) REFERENCES op.directory_commands(business_id,actor_id,id)
+    DEFERRABLE INITIALLY DEFERRED,
+  UNIQUE (business_id,task_id,task_version)
+);
+DO $task_policies$
+DECLARE table_name text;
+BEGIN
+  FOREACH table_name IN ARRAY ARRAY['workflow_tasks','workflow_task_eligible','workflow_task_delegations',
+    'workflow_task_votes','workflow_task_history']
+  LOOP
+    EXECUTE format('ALTER TABLE op.%I ENABLE ROW LEVEL SECURITY',table_name);
+    EXECUTE format('ALTER TABLE op.%I FORCE ROW LEVEL SECURITY',table_name);
+    EXECUTE format('CREATE POLICY task_business_scope ON op.%I TO op_business_runtime
+      USING (business_id=nullif(current_setting(''dailio.business_id'',true),''''))
+      WITH CHECK (business_id=nullif(current_setting(''dailio.business_id'',true),''''))',table_name);
+  END LOOP;
+END
+$task_policies$;
+GRANT SELECT, INSERT ON op.workflow_tasks,op.workflow_task_eligible,op.workflow_task_delegations,op.workflow_task_votes TO op_business_runtime;
+GRANT INSERT ON op.workflow_task_history TO op_business_runtime;
+GRANT UPDATE (status,claimant_id,version) ON op.workflow_tasks TO op_business_runtime;
+GRANT UPDATE (accepted_at) ON op.workflow_task_delegations TO op_business_runtime;
+CREATE POLICY workflow_worker_task_status ON op.workflow_tasks FOR SELECT TO op_worker_runtime
+  USING (business_id=nullif(current_setting('dailio.business_id',true),''));
+GRANT SELECT (business_id,run_id,status) ON op.workflow_tasks TO op_worker_runtime;
+
 
 COMMIT;

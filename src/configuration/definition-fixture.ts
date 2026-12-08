@@ -44,7 +44,7 @@ export async function configurationFixture(
         FOREIGN KEY(business_id,module_id) REFERENCES op.config_modules(business_id,id));
       INSERT INTO op.module_fields VALUES ('7A','2A','6A','10A','short-text'),('7C','2A','6A','10A','boolean'),('7B','2B','6B','10B','short-text');
       CREATE TABLE op.module_revisions (business_id text,module_id text,revision integer,label text,created_by text,
-        changed_by text, effect_id text UNIQUE,change_kind text,target_field_id text,fields jsonb NOT NULL,stages jsonb DEFAULT '[]',
+        changed_by text, effect_id text,UNIQUE(business_id,module_id,effect_id),change_kind text,target_field_id text,fields jsonb NOT NULL,stages jsonb DEFAULT '[]',
         PRIMARY KEY(business_id,module_id,revision),
         FOREIGN KEY(business_id,module_id) REFERENCES op.config_modules(business_id,id),
         FOREIGN KEY(business_id,module_id,target_field_id) REFERENCES op.module_fields(business_id,module_id,id),
@@ -97,11 +97,14 @@ export async function configurationFixture(
   const tokens = {
     owner: randomBytes(32).toString("base64url"),
     staff: randomBytes(32).toString("base64url"),
+    secondStaff: randomBytes(32).toString("base64url"),
   };
   const sessions = {
     async authenticate(token: unknown) {
       if (token === tokens.owner) return { userId: "1A", sessionId: "8A" };
       if (token === tokens.staff) return { userId: "1C", sessionId: "8B" };
+      if (token === tokens.secondStaff)
+        return { userId: "1D", sessionId: "8C" };
       return undefined;
     },
   };

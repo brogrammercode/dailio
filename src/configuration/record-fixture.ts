@@ -30,13 +30,22 @@ export async function seedRecordRuntime(db: PGlite) {
         business_id text,module_id text,record_type_id text,field_id text,value_digest text,record_id text,
         PRIMARY KEY (business_id,record_type_id,field_id,value_digest),
         FOREIGN KEY (business_id,module_id,record_type_id,record_id) REFERENCES op.custom_records(business_id,module_id,record_type_id,id));
-      GRANT SELECT ON op.module_activations,op.custom_records TO fixture_directory;
+      CREATE TABLE op.business_entitlements (business_id text, capability text,starts_at timestamptz,ends_at timestamptz,revoked_at timestamptz);
+      INSERT INTO op.business_entitlements VALUES
+        ('2A','custom-records',clock_timestamp(),NULL,NULL),('2B','custom-records',clock_timestamp(),NULL,NULL);
+      CREATE TABLE op.module_activation_providers (business_id text,module_id text,provider_key text);
+      CREATE TABLE op.business_provider_readiness (business_id text,provider_key text,verified_at timestamptz,revoked_at timestamptz);
+      GRANT SELECT ON op.module_activations,op.custom_records,op.business_entitlements,
+        op.module_activation_providers,op.business_provider_readiness TO fixture_directory;
       GRANT INSERT ON op.custom_records,op.custom_unique_values TO fixture_directory;
     `);
   for (const table of [
     "module_activations",
     "custom_records",
     "custom_unique_values",
+    "business_entitlements",
+    "module_activation_providers",
+    "business_provider_readiness",
   ]) {
     await db.exec(`
         ALTER TABLE op.${table} ENABLE ROW LEVEL SECURITY;

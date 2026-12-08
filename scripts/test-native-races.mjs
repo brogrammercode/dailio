@@ -1,4 +1,7 @@
-﻿import assert from "node:assert/strict";
+import { workflowTaskRace } from "./native-workflow-task-race.mjs";
+import { workflowWaitRace } from "./native-workflow-wait-race.mjs";
+import { publicationRace } from "./native-publication-race.mjs";
+import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
@@ -297,6 +300,16 @@ try {
   console.log(
     "PASS P2-19: independent SKIP LOCKED claims, expiry race and stale acknowledgement",
   );
+
+  const unrelated = pool(
+    "fixture_runtime",
+    runtimePassword,
+    fixtureName,
+    "fixture-worker-three",
+  );
+  await publicationRace(admin, one, two, unrelated, waitForLock);
+  await workflowTaskRace(admin, one, two, barrierPool, waitForLock);
+  await workflowWaitRace(admin, one, two, waitForLock);
 
   await closePools();
   await stop();

@@ -197,8 +197,8 @@ export const runSyntheticPreview: ProtectedCommand = {
     const id = await allocatePlatformId(tx);
     // Only synthetic scenario evidence is persisted. Operational repositories and provider ports are absent.
     await tx.query(
-      `INSERT INTO op.preview_scenarios (id,business_id,module_id,revision,record_type_id,actor_id,scenario,simulated_at,expected,outcome,effect_id,passed,simulated_effects)
-       VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11,$12,$13::jsonb)`,
+      `INSERT INTO op.preview_scenarios (id,business_id,module_id,revision,record_type_id,actor_id,scenario,simulated_at,expected,outcome,effect_id,passed,simulated_effects,scenario_label)
+       VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11,$12,$13::jsonb,$14)`,
       [
         id,
         tx.businessId,
@@ -213,6 +213,7 @@ export const runSyntheticPreview: ProtectedCommand = {
         effectId,
         passed,
         JSON.stringify(effects),
+        input.label,
       ],
     );
     return {

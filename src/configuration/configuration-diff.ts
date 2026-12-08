@@ -72,7 +72,7 @@ export function configurationGraph(fields: readonly ConfigField[]) {
 
 type Graph = ReturnType<typeof configurationGraph>;
 
-async function graphSnapshot(
+export async function graphSnapshot(
   tx: BusinessTransaction,
   candidateModuleId?: string,
 ) {

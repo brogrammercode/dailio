@@ -44,6 +44,8 @@ interface VersionedRecordFacts extends AuthorizedRecordFacts {
 
 export interface ProtectedCommand extends BusinessOperation {
   readonly id: string;
+  readonly lockMode?: "effect";
+  lockScope?(tx: BusinessTransaction, resourceId?: string): Promise<void>;
   parse(raw: unknown): CommandInput;
   authorizationFields?(input: CommandInput): readonly string[];
   loadRecord?: (
@@ -118,7 +120,15 @@ export class ProtectedCommands {
       { businessId, actorId: principal.userId, caller: principal.caller },
       async (tx) => {
         await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [
-          "op:directory:" + businessId,
+          command.lockMode === "effect"
+            ? JSON.stringify([
+                "op:effect",
+                businessId,
+                principal.userId,
+                command.id,
+                directoryDigest(key),
+              ])
+            : "op:directory:" + businessId,
         ]);
         let record: VersionedRecordFacts | undefined;
         const read = command.loadRecord;
@@ -146,6 +156,7 @@ export class ProtectedCommands {
           if (!decision.allowed) throw new CommandFailure(403, "FORBIDDEN");
         }
 
+        await command.lockScope?.(tx, request.resourceId);
         try {
           return await recordBusinessCommand(
             tx,
@@ -205,6 +216,7 @@ export class ProtectedCommands {
         stepKey,
         commandId,
         resourceId,
+        input: request.input,
         fields:
           command.authorizationFields?.(request.input) ??
           Object.keys(request.input),

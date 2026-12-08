@@ -5,8 +5,8 @@
 - **Branch** `OP` in the separate `gym-OP` worktree.
 - **Existing application** `main` at `0786222`, pushed before the clean branch.
 - **Clean baseline** `b8d3309`, with only `ARCHITECTURE.md` inherited.
-- **Current checkpoint** P3-08 verified. Verified auth-scoped synthetic scenarios bound to the draft revision. Tests covered accepted, invalid and denied inputs, replay and conflict, foreign/stale definitions, fixed-clock notification scheduling, uncertain payments and mismatched expected outcomes. The fixture confirmed zero operational records and provider outbox effects. Workflow-specific scenarios still need the workflow engine and publication gate.
-- **Next task** P3-09 implement explicit atomic publication and restoration. Recheck preview evidence and transitive affected scope, then race an affected start against publication and verify unrelated work can proceed. Return to P3-02 after publication and activation support is available for the full visual journey.
+- **Current checkpoint** P3-15 verified. Verified protected task claims, explicit delegation acceptance, immutable votes, any/all/threshold approval outcomes and server deadlines. Tests rejected self-approval, foreign task openings, unauthorized acceptance, duplicate/conflicting votes and expired claims. Native independent PostgreSQL sessions confirmed simultaneous claims commit one claimant and one audit row. Open tasks keep their workflow run unfinished. Held intent and execution authorization are P3-16.
+- **Next task** P3-16 bind approved intents to the exact command input and version, then recheck live authority and the worker fence before execution. Verify idempotent recovery and an authorized run timeline.
 - **Authority** [Target architecture](ARCHITECTURE.md), sections 13–15. Legacy `CONTEXT.md` is preserved on `main`.
 - **Current limit** No legacy data migration, OP schema execution, live credentials, provisioning or deployment. Local verification used disposable in-memory and loopback PostgreSQL fixtures.
 
@@ -229,7 +229,7 @@ Synthetic tests cover scope reset, immutable committed effects, duplicate reques
 
 ### 🧩 Builder implementation boundary
 
-Configuration revisions, workflow dependency declarations, historical record links and synthetic preview evidence are append-only. Runtime command and read routes resolve current authority in the requested Business, and calculations and reverse links authorize referenced values before use. The local active and published states are synthetic fixtures. Before the visual blank-module journey can close, P3-09 must run the publication gate and P3-11 must prove activation. Representative device checks and live environment validation remain later checkpoints.
+Configuration revisions, workflow dependency declarations, historical record links and synthetic preview evidence are append-only. Runtime command and read routes resolve current authority in the requested Business, and calculations and reverse links authorize referenced values before use. The guided Flutter journey and protected HTTP integration cover blank draft, preview, publication, activation and linked records using synthetic data. Native PostgreSQL was used for independent publication, event and task contention checks. Representative device checks, published workflow authoring, live providers and deployment schema validation remain later checkpoints.
 
 ### 🧰 Current OP commands
 
@@ -576,13 +576,13 @@ Deliver a publishable configured module and a secure customer QR journey.
 - 📎 **Evidence** AC-04.
 - 📍 **Checkpoint** Verified protected HTTP rename and archive append whole immutable revisions with stable field IDs, actor and durable effect links. The original label and value still resolve through a pinned synthetic published record. Tests passed for stale edits, exact replay, conflicting requests, delegated field scope, foreign IDs, and runtime attempts to overwrite or publish. The schema draft was not applied; live publication remains P3-09.
 
-### 🔹 P3-02 · Implement blank module creation
+### ✅ P3-02 · Implement blank module creation
 
-- [ ] 🛠️ New scoped type, field palette and command registration.
+- [x] 🛠️ New scoped type, field palette and command registration.
 - 🔗 **Order** After the relevant outputs of P3-01 are available.
 - 🧪 **Verify** Create a working module from blank using only visual controls.
 - 📎 **Evidence** AC-03.
-- 📍 **Checkpoint** Protected HTTP creates a scoped module draft, stable type and fields once. Flutter widget tests cover guided editing, keeping the retry key after uncertain delivery, and dropping old-Business responses. A Dart loopback test verified the transport. Keep this checkpoint open for a published module and related records through visual controls, which need P3-04, P3-08, P3-09 and P3-11. The draft contract is ready for P3-03.
+- 📍 **Checkpoint** Verified the guided Flutter controls for blank draft creation, adding a relationship, sample preview, explicit publication, activation retry and saving two linked records. Widget tests checked stable keys after an uncertain write. The protected API integration separately exercised publication, readiness and persistent same-Business links on synthetic PostgreSQL. Physical-device verification remains later.
 
 ### ✅ P3-03 · Validate fields and custom stages
 
@@ -632,61 +632,61 @@ Deliver a publishable configured module and a secure customer QR journey.
 - 📎 **Evidence** AC-04 and AC-14.
 - 📍 **Checkpoint** Verified auth-scoped synthetic scenarios bound to the draft revision. Tests covered accepted, invalid and denied inputs, replay and conflict, foreign/stale definitions, fixed-clock notification scheduling, uncertain payments and mismatched expected outcomes. The fixture confirmed zero operational records and provider outbox effects. Workflow-specific scenarios still need the workflow engine and publication gate.
 
-### 🔹 P3-09 · Build publication transitions
+### ✅ P3-09 · Build publication transitions
 
-- [ ] 🛠️ Atomic affected-work gate and validated restoration version.
+- [x] 🛠️ Atomic affected-work gate and validated restoration version.
 - 🔗 **Order** After the relevant outputs of P3-08 are available.
 - 🧪 **Verify** Race publication and a new affected execution and verify unrelated work proceeds.
 - 📎 **Evidence** AC-04.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Verified explicit publication with revision-bound preview, transitive relationship/calculation/workflow scope, immutable restore-as-draft and atomic active revision advancement. HTTP cases passed for stale/foreign/forbidden requests, rejected force publish, failed preview, blocked-and-retried publication and replay. Native independent connections verified affected starts block publication, unrelated starts proceed and stale starts lose after a publication. Attendance, subscription and approval services still need to register their real work through the gate when implemented.
 
-### 🔹 P3-10 · Build templates
+### ✅ P3-10 · Build templates
 
-- [ ] 🛠️ Independent config copies with empty teams and new target QR identifiers.
+- [x] 🛠️ Independent config copies with empty teams and new target QR identifiers.
 - 🔗 **Order** After the relevant outputs of P3-09 are available.
 - 🧪 **Verify** Reject copying live actors, secrets, grants or QR resources.
 - 📎 **Evidence** Template isolation tests.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Verified immutable configuration-only template preview and explicit apply through HTTP. Imports allocate independent draft module, field, stage, role, empty team and QR-purpose identifiers. Tests rejected source QR IDs, identities, live grants, credentials, foreign previews and duplicate confirmation. Workflow/report template entries depend on those authoring contracts; no live QR destination or provisioning was invoked.
 
-### 🔹 P3-11 · Build readiness and activation
+### ✅ P3-11 · Build readiness and activation
 
-- [ ] 🛠️ Explicit activation state with idempotent readiness steps.
+- [x] 🛠️ Explicit activation state with idempotent readiness steps.
 - 🔗 **Order** After the relevant outputs of P3-10 are available.
 - 🧪 **Verify** Fail midway, retry, and block new starts until ready.
 - 📎 **Evidence** AC-23.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Verified a draft through preview and publication, pending activation with missing entitlement, inactive dependency and unverified provider, partial readiness, successful recovery, replay and scoped related records. New starts stayed unavailable until active and were denied after provider revocation; historical link reads still worked. Disabling checked active dependencies and ongoing work. Real entitlement provisioning and provider verification remain separate production gates.
 
-### 🔹 P3-12 · Build workflow definition validator
+### ✅ P3-12 · Build workflow definition validator
 
-- [ ] 🛠️ Typed events and commands, graph checks, permissions and obligations.
+- [x] 🛠️ Typed events and commands, graph checks, permissions and obligations.
 - 🔗 **Order** After the relevant outputs of P3-11 are available.
 - 🧪 **Verify** Reject recursion, bad event versions and paths with unresolved obligations.
 - 📎 **Evidence** AC-13, AC-14 and AC-22.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Verified typed workflow drafts against server-owned, versioned event and command catalogues. Tests reject retired/internal/unknown versions, invalid waits, unsupported callers, cycles, cross-workflow recursion, unresolved or mismatched obligations, unauthorized command design and foreign field IDs. Valid drafts bind to the authorized module revision and replay once. Runtime workflow publication must revalidate the draft and relevant preview evidence before live starts.
 
-### 🔹 P3-13 · Build workflow engine steps
+### ✅ P3-13 · Build workflow engine steps
 
-- [ ] 🛠️ Persist bounded child steps, branch decisions, parallel progress and work identity.
+- [x] 🛠️ Persist bounded child steps, branch decisions, parallel progress and work identity.
 - 🔗 **Order** After the relevant outputs of P3-12 are available.
 - 🧪 **Verify** Restart from checkpoint without redoing completed effects.
 - 📎 **Evidence** AC-06 and AC-07.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Verified fenced graph starts against a pinned synthetic published version. Parallel branches received distinct stable jobs; only the selected failure branch ran; the join waited for both lanes. Tests covered altered inputs, wrong-job and foreign access, atomic rollback, worker reconstruction and recovery of a committed final node without repeating the effect. Workflow publication remains separate.
 
-### 🔹 P3-14 · Build wait and event correlation
+### ✅ P3-14 · Build wait and event correlation
 
-- [ ] 🛠️ Bounded early event matching, occurrence keys and timeout.
+- [x] 🛠️ Bounded early event matching, occurrence keys and timeout.
 - 🔗 **Order** After the relevant outputs of P3-13 are available.
 - 🧪 **Verify** Check wrong Business, duplicate and out-of-order events.
 - 📎 **Evidence** AC-13.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Verified scoped versioned intake, bounded early matching, durable timeouts, duplicate/conflicting receipts and one-time consumption per run. Native PostgreSQL exercised both event/wait arrival orders on independent connections. Synthetic service checks rejected the wrong Business/version and prevented expired, old and already-consumed events from entering the next branch. Provider adapters and production reconciliation scheduling remain later work.
 
-### 🔹 P3-15 · Build tasks and approvals
+### ✅ P3-15 · Build tasks and approvals
 
-- [ ] 🛠️ Atomic claim, delegated acceptance, any/all/threshold and deadlines.
+- [x] 🛠️ Atomic claim, delegated acceptance, any/all/threshold and deadlines.
 - 🔗 **Order** After the relevant outputs of P3-14 are available.
 - 🧪 **Verify** Race claims and reject configured self-approval.
 - 📎 **Evidence** AC-14.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Verified protected task claims, explicit delegation acceptance, immutable votes, any/all/threshold approval outcomes and server deadlines. Tests rejected self-approval, foreign task openings, unauthorized acceptance, duplicate/conflicting votes and expired claims. Native independent PostgreSQL sessions confirmed simultaneous claims commit one claimant and one audit row. Open tasks keep their workflow run unfinished. Held intent and execution authorization are P3-16.
 
 ### 🔹 P3-16 · Build held intents and run recovery
 
@@ -1185,3 +1185,20 @@ Keep later work behind the owner's current scope.
 - 2026-12-08 · P3-08 · Adding reproducible draft preview scenarios with synthetic inputs, a fixed clock and expected outcomes. The preview command will persist scenario evidence without querying or mutating operational records or invoking live providers.
 - 2026-12-08 · P3-08 · Verified auth-scoped synthetic scenarios bound to the draft revision. Tests covered accepted, invalid and denied inputs, replay and conflict, foreign/stale definitions, fixed-clock notification scheduling, uncertain payments and mismatched expected outcomes. The fixture confirmed zero operational records and provider outbox effects. Workflow-specific scenarios still need the workflow engine and publication gate.
 - 2026-12-08 · Phase 3 builder regression · 42 Node checks and 3 Flutter checks passed. Type checking, Prettier, Flutter analysis, Dart formatting, production dependency audit and staged whitespace review passed. The native PostgreSQL fixture reverified independent allocator persistence, final-owner contention and fenced worker claims. P3-02 remains open for the published visual flow. P3-09 is next.
+- 2026-12-08 · P3-09 · Implementing explicit owner or delegated publication with exact preview evidence, transitive module and workflow impact, narrow ordered start locks, and immutable restore-as-new-draft. Published and active revision state will be verified with synthetic PostgreSQL fixtures.
+- 2026-12-08 · P3-09 · Verified explicit publication with revision-bound preview, transitive relationship/calculation/workflow scope, immutable restore-as-draft and atomic active revision advancement. HTTP cases passed for stale/foreign/forbidden requests, rejected force publish, failed preview, blocked-and-retried publication and replay. Native independent connections verified affected starts block publication, unrelated starts proceed and stale starts lose after a publication. Attendance, subscription and approval services still need to register their real work through the gate when implemented.
+- 2026-12-08 · P3-10 · Adding curated immutable template versions, a preview bound to the current actor and Business, and explicit confirmed copies through protected commands. Imports allocate target IDs and keep teams empty.
+- 2026-12-08 · P3-10 · Verified immutable configuration-only template preview and explicit apply through HTTP. Imports allocate independent draft module, field, stage, role, empty team and QR-purpose identifiers. Tests rejected source QR IDs, identities, live grants, credentials, foreign previews and duplicate confirmation. Workflow/report template entries depend on those authoring contracts; no live QR destination or provisioning was invoked.
+- 2026-12-08 · P3-11 · Adding audited activation attempts against an exact published revision. Runtime activation will read server-owned entitlement, dependency and provider readiness state and share the publication lock with new starts.
+- 2026-12-08 · P3-11 · Verified a draft through preview and publication, pending activation with missing entitlement, inactive dependency and unverified provider, partial readiness, successful recovery, replay and scoped related records. New starts stayed unavailable until active and were denied after provider revocation; historical link reads still worked. Disabling checked active dependencies and ongoing work. Real entitlement provisioning and provider verification remain separate production gates.
+- 2026-12-08 · P3-02 · The protected API now supports draft creation, optional relationships, a synthetic preview, explicit publish, entitlement/readiness activation and linked records. Building the corresponding guided Flutter controls and verifying the visual journey.
+- 2026-12-08 · P3-02 · Verified the guided Flutter controls for blank draft creation, adding a relationship, sample preview, explicit publication, activation retry and saving two linked records. Widget tests checked stable keys after an uncertain write. The protected API integration separately exercised publication, readiness and persistent same-Business links on synthetic PostgreSQL. Physical-device verification remains later.
+- 2026-12-08 · P3-12 · Adding a versioned workflow draft validator with code-owned event and command metadata, Business-scoped definitions and explicit closure or authorized handoff for every obligation-bearing path.
+- 2026-12-08 · P3-12 · Verified typed workflow drafts against server-owned, versioned event and command catalogues. Tests reject retired/internal/unknown versions, invalid waits, unsupported callers, cycles, cross-workflow recursion, unresolved or mismatched obligations, unauthorized command design and foreign field IDs. Valid drafts bind to the authorized module revision and replay once. Runtime workflow publication must revalidate the draft and relevant preview evidence before live starts.
+- 2026-12-08 · P3-13 · Building worker-side graph progress under the existing fenced claim, recording branch outcomes and stable effect identity in the same transaction. Graph readiness will be checked before invoking a command.
+- 2026-12-08 · P3-13 · Verified fenced graph starts against a pinned synthetic published version. Parallel branches received distinct stable jobs; only the selected failure branch ran; the join waited for both lanes. Tests covered altered inputs, wrong-job and foreign access, atomic rollback, worker reconstruction and recovery of a committed final node without repeating the effect. Workflow publication remains separate.
+- 2026-12-08 · P3-14 · Adding Business-scoped event and wait correlation under one transaction lock so event delivery, wait creation and timeout selection cannot lose or duplicate progress.
+- 2026-12-08 · P3-14 · Verified scoped versioned intake, bounded early matching, durable timeouts, duplicate/conflicting receipts and one-time consumption per run. Native PostgreSQL exercised both event/wait arrival orders on independent connections. Synthetic service checks rejected the wrong Business/version and prevented expired, old and already-consumed events from entering the next branch. Provider adapters and production reconciliation scheduling remain later work.
+- 2026-12-08 · P3-15 · Adding protected task and approval transitions with authorized eligible actors, immutable outcomes, optimistic versions and server deadlines.
+- 2026-12-08 · P3-15 · Verified protected task claims, explicit delegation acceptance, immutable votes, any/all/threshold approval outcomes and server deadlines. Tests rejected self-approval, foreign task openings, unauthorized acceptance, duplicate/conflicting votes and expired claims. Native independent PostgreSQL sessions confirmed simultaneous claims commit one claimant and one audit row. Open tasks keep their workflow run unfinished. Held intent and execution authorization are P3-16.
+- 2026-12-08 · Builder and workflow regression · 51 Node and 4 Flutter tests passed. Native PostgreSQL verified publication contention, both event/wait arrival orders and task claim contention, plus allocator restart, final-owner and queue lease regressions. Build, type checks, formatters, Flutter analysis, dependency audit and staged whitespace checks passed. Workflow-specific publication and held intent execution remain upcoming.

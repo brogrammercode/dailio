@@ -1,6 +1,3 @@
-import 'dart:convert';
-import 'dart:math';
-
 import 'package:flutter/material.dart';
 
 import 'blank_module_api.dart';
@@ -87,10 +84,7 @@ class _BusinessModuleFormState extends State<_BusinessModuleForm> {
             DraftField(item.label.text.trim(), item.kind),
         ],
       );
-      final random = Random.secure();
-      _requestKey = base64UrlEncode(
-        List.generate(24, (_) => random.nextInt(256)),
-      );
+      _requestKey = newModuleRequestKey();
     }
     setState(() {
       _saving = true;
