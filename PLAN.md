@@ -1,0 +1,1007 @@
+﻿# 🚀 DAILIO OP implementation plan
+
+## 📍 Resume here
+
+- **Branch** `OP` in the separate `gym-OP` worktree.
+- **Existing application** `main` at `0786222`, pushed before the clean branch.
+- **Clean baseline** `b8d3309`, with only `ARCHITECTURE.md` inherited.
+- **Current checkpoint** Verified P1-07. Local implementation underway.
+- **Next task** P1-06 review PostgreSQL scope/role draft, then P2-06 prepare the isolated OP schema design and P2-09 persist the verified identity.
+- **Authority** [Target architecture](ARCHITECTURE.md), sections 13–15. Legacy `CONTEXT.md` is preserved on `main`.
+- **Current limit** No legacy data migration, database schema execution, live credentials, provisioning or deployment in this pass.
+
+## 📝 How to keep this plan current
+
+1. Pick the next dependency-ready task. Record its persona, ownership and prerequisites before implementation.
+2. After each task, record evidence on its checkpoint line and tick the box only if the planned verification passed.
+3. Update Resume here immediately with the next task, current blockers and the highest verified phase.
+4. Keep design evidence, local tests and production validation distinct. Record an unverified path on the task itself.
+5. Use `ARCHITECTURE.md` for approved behavior. Escalate unmet requirements under QF-046 before changing the design or constraint.
+
+## 🛡️ Gates that apply throughout
+
+- 🔒 Business is the target tenant boundary. Every protected path verifies caller, actor, Business, resource and field access.
+- 👑 Active ownership, audit history, original attendance evidence and immutable ledger history survive all retries and state changes.
+- 🧪 Use synthetic fixtures, denied and concurrent scenarios. Phase 2 SQL execution and every live integration require their own environment decision.
+- 🗂️ `main` is the preserved legacy release. Keep runtime settings, deployment and customer data with their currently authorized owners.
+- 🧊 Phase 5 production holds remain recorded in DEP-01 through DEP-08. Keep migration and biometrics explicitly deferred.
+
+## 🧱 Phase 1 design starting point
+
+### Business ownership
+
+| Boundary | Proposed representation | Proof |
+| --- | --- | --- |
+| Global identity | One user keyed to verified Google issuer and subject. Sessions are independent of Business membership. | Auth integration and verified account-binding checks. |
+| Business records | Stable text IDs plus Business ownership, scoped indexes and composite ownership references where applicable. | PostgreSQL integration with two synthetic Businesses and non-bypass runtime roles. |
+| Runs and effects | Business/run/step scope plus durable logical effect ID. A claim attempt is distinct from effect identity. | Crash, expiry and provider uncertainty tests. |
+| Ledger and evidence | Immutable committed rows, typed historical links, private media references and authority-checked correction commands. | Transaction, negative API and restore checks. |
+
+### Local implementation sequence
+
+1. Install reproducible tooling and run an isolated native NestJS compatibility probe.
+2. Establish exact wire values and reject raw caller-supplied authorization context.
+3. Exercise raw `pg` transaction sequencing and failure cleanup with synthetic clients. Validate RLS only in an authorized isolated environment.
+4. Ratify schema, identity and command contracts before adding online Business mutations.
+
+
+### 🗃️ Logical schema and constraint draft
+
+These names and types are implementation proposals for OP. This draft carries no database execution.
+
+| Owner module | Table group | Key and integrity contract |
+| --- | --- | --- |
+| Identity | users, google_identities, sessions, sign_in_intents | Globally unique normalized issuer and Google subject. Session belongs to one user. Persist only hashed refresh secrets. |
+| Directory | businesses, people, companies, capacities, company_contacts, teams, team_members | Enforce Business and reference ownership together. One canonical profile can hold several independent capacities. |
+| Access | grants, roles, role_permissions, role_assignments, policies, invitations | Business-scoped privileges, single-use invitation state, and protected ownership. |
+| Configuration | definitions, definition_versions, publication, dependencies | Stable definition and field IDs, immutable published versions and expected-version checks. |
+| Records | custom_records, custom_links, historical_links | Operational values may use validated JSONB; key relationships and constraints stay relational. |
+| Attendance | policies, sessions, punches, corrections, evidence_links | One open session per person per Business, authoritative server time and retained evidence. |
+| Subscriptions | plans, plan_versions, subscriptions | Snapshot issued terms and maintain explicit lifecycle state. |
+| Finance | accounts, ledger_entries, allocations, receipts, provider_events | Exact INR minor units, Business/counterparty matches, idempotency constraints and immutable history. |
+| Runtime | runs, steps, waits, scheduled_occurrences, jobs, effects, outbox | Persist own version and authority, separate claim attempt from effect identity, record retry and wait state. |
+| Operations | assets, import_jobs, export_jobs, audit_entries, delivery_results | Private scope and controlled lifecycle. Audit is append-only and export artifacts expire. |
+
+### 🔑 Authority and command handoff
+
+1. Authenticate a global actor or a verified provider envelope. An untrusted request cannot supply membership, caller type or grants.
+2. Resolve exactly one Business authority from current eligible assignments, or from a bounded eligible ongoing run.
+3. Enforce the command's caller declaration and effective permission before entering the repository boundary.
+4. Authorize the resource and field selection using trusted facts. Evaluate structured ABAC and deny when a required attribute is missing.
+5. In the scoped transaction, validate live ownership, expected version, lifecycle, entitlements, and invariants.
+6. Commit domain state, applicable historical links, audit and outbox atomically. Retain effect identity after the cached response expires.
+7. Send a safe result or a typed pending outcome with a duration-independent polling or recovery contract where needed.
+
+| Access context | Scope rule | Negative case |
+| --- | --- | --- |
+| New operator action | Current membership, role, ABAC scope and resource. | Removing a role after the user loaded a screen blocks a new action. |
+| Existing workflow | Starting scope, version and bounded declared children, plus live domain checks. | A child cannot start an independent workflow or expand record scope by updating input. |
+| Representative setup | Owner-approved, expiring Business configuration grant. | Grant does not authorize viewing operational evidence or restoring ownership. |
+| QR continuation | Verified server purpose and Business, then current session and relationship. | A printed link cannot authorize a payment or attendance punch by itself. |
+| Provider callback | Verified provider connection, scope-resolved event and independent deduplication. | A valid signature cannot bind an event to an unrelated Business. |
+
+### 🐘 PostgreSQL scope and proof
+
+- Runtime connections use a role separate from schema ownership and administrative maintenance; validate that it cannot bypass RLS before enabling Business routes.
+- Every request transaction scopes PostgreSQL using parameterized transaction-local Business and actor values. Every repository also supplies the Business predicate.
+- Policies must fail closed for unset, empty or foreign scope. Validate both read filtering and cross-Business attempts to insert or update rows.
+- Use composite ownership FK constraints on Business-owned relations and test deletion/archival rules serially and with concurrent requests.
+- Lock shared parent/owner records before state transitions. Acquire multi-record invariant locks in a documented order.
+- Test pool reuse for Business A then Business B and an unset scope; test rollback and connection discard independently.
+- Separate global identities and tenant-free platform maintenance from scoped runtime repositories with explicit contracts and independent roles.
+- Maintain one persisted allocator counter per epoch, shared across key-bearing tables; increment transactionally and retain revisited epochs.
+- Treat allocations as one-based bijective base 26; application timestamps are separate. Keep text IDs at transport boundaries.
+- Use signed 64-bit persistence bounds for INR minor units at the supported wire boundary and bigint in TypeScript. Domain commands impose their own sign and rounding rules.
+- No database connection was used for the current implementation checkpoint. Role creation, schema execution and two-Business PostgreSQL proof remain future tasks.
+
+### 🌐 HTTP and channel contract draft
+
+| Surface | Transport expectation | Verification |
+| --- | --- | --- |
+| Process probe | `GET /v1/health` returns process liveness; `GET /openapi.json` publishes the local versioned contract. | Native Nest adapter over a real loopback socket. |
+| Business commands | Typed versioned routes with expected version and stable idempotency keys for consequential work. A replay with a different request digest conflicts. | API tests for denied, stale, duplicate and accepted/pending outcomes. |
+| Record lists | Scoped stable cursor and authorized filters, projection freshness and permission-safe fields. | Two-Business tests and concurrent edits. |
+| Configured actions | Versioned server-derived allowlist and safe blocker reasons; reauthorize each submission. | Client reload on conflict and direct API tests. |
+| Login intent | Server-generated state/nonce and channel-specific return target. Verify Google credentials against the configured audience before resolving global identity. | Sandbox Google flows and local signed test tokens; no session issuance until intent consumption is implemented. |
+| Error contract | Stable public error codes and opaque correlation IDs. Add typed, authorized field errors when domain input routes exist. | Unknown routes never echo submitted data or raw error messages. |
+
+### 🧰 Current OP commands
+
+```text
+npm ci --ignore-scripts
+npm run format:check
+npm run type-check
+npm test
+npm start
+```
+
+The API starts on loopback at port 3300 by default after a build. Set `OP_PORT` for a different local port. The current API exposes liveness and the OpenAPI document. Google token verification, Business authorization and PostgreSQL transaction sequencing currently have synthetic tests. Provider sign-in, account persistence and live RLS are tracked separately.
+
+
+## 🧭 Baseline and branch isolation · Phase 0
+
+Establish the authoritative plan and leave the existing product operational.
+
+### ✅ P0-01 · Preserve the existing release
+
+- [x] 🛠️ Pushed main checkpoint and verified local original worktree.
+- 🔗 **Order** Owner instruction.
+- 🧪 **Verify** Compare main and origin/main and restrict changes to the authorized documentation.
+- 📎 **Evidence** main ancestry and branch status.
+- 📍 **Checkpoint** Main push returned `0786222`. The original worktree remains on main.
+
+### ✅ P0-02 · Create the clean OP baseline
+
+- [x] 🛠️ Separate worktree with architecture as the sole inherited file.
+- 🔗 **Order** After the relevant outputs of P0-01 are available.
+- 🧪 **Verify** Confirm OP path and branch before removal and verify the clean checkpoint tree.
+- 📎 **Evidence** OP clean-baseline commit.
+- 📍 **Checkpoint** `b8d3309` is the clean OP baseline. Its tracked tree contains only ARCHITECTURE.md.
+
+### ✅ P0-03 · Create the living execution plan
+
+- [x] 🛠️ Stable task IDs, dependencies, release gates and a resume point.
+- 🔗 **Order** After the relevant outputs of P0-02 are available.
+- 🧪 **Verify** Check all phases and acceptance cases are represented.
+- 📎 **Evidence** PLAN.md structural check.
+- 📍 **Checkpoint** This plan provides task-level checkpoints and coverage for all phases.
+
+## 📐 Design and feasibility · Phase 1
+
+Resolve design contracts while keeping production choices gated.
+
+### ✅ P1-01 · Record hosting feasibility
+
+- [x] 🛠️ Commercial eligibility, scheduler and worker constraints with provider evidence.
+- 🔗 **Order** Clean baseline and architecture.
+- 🧪 **Verify** Compare published terms, quota math and dispatch objective.
+- 📎 **Evidence** DEP-01 and QF-046 disposition.
+- 📍 **Checkpoint** Checked Vercel Hobby commercial eligibility, Daemon quotas and legacy Cron precision. Production remains gated under DEP-01 and QF-046. [Terms](https://vercel.com/legal/terms#4.-hobby-plan) · [Daemons](https://vercel.com/docs/daemons/limits) · [Cron](https://vercel.com/docs/schedules/cron-jobs/usage-and-pricing).
+
+### ✅ P1-02 · Probe native Nest HTTP
+
+- [x] 🛠️ Runnable process, loopback health and typed OpenAPI.
+- 🔗 **Order** After the relevant outputs of P1-01 are available.
+- 🧪 **Verify** Start over the chosen native adapter and validate API behavior without external services.
+- 📎 **Evidence** Native adapter smoke and build.
+- 📍 **Checkpoint** Native Nest NodeAdapter passed a real loopback test for versioned health, OpenAPI JSON and safe 404. Representative database-backed load is still P5-05.
+
+### ✅ P1-03 · Define global and Business ownership
+
+- [x] 🛠️ Logical registry of identity, directory, authority and operations.
+- 🔗 **Order** After the relevant outputs of P1-02 are available.
+- 🧪 **Verify** Trace same-Business references and global identity boundaries.
+- 📎 **Evidence** ARCHITECTURE §13.3.
+- 📍 **Checkpoint** Added the logical ownership and constraints table for global identity, Business resources, workflow and operations. Physical schema remains P2-06.
+
+### ✅ P1-04 · Specify transport contract
+
+- [x] 🛠️ Versioned routes, input schemas, safe errors and client artifacts.
+- 🔗 **Order** After the relevant outputs of P1-03 are available.
+- 🧪 **Verify** Confirm validation/conflict behavior and stable generated contracts.
+- 📎 **Evidence** Typed OpenAPI and CI.
+- 📍 **Checkpoint** Documented versioned routes, action metadata, errors and retry contracts. Liveness, OpenAPI and safe errors are verified through the real adapter.
+
+### ✅ P1-05 · Design runtime authority
+
+- [x] 🛠️ Verified caller, active membership, RBAC, ABAC and owner constraints.
+- 🔗 **Order** After the relevant outputs of P1-04 are available.
+- 🧪 **Verify** Walk allowed, denied, missing-data and owner-only cases.
+- 📎 **Evidence** AC-05, AC-07 and AC-20.
+- 📍 **Checkpoint** Recorded active versus snapshotted authority, Business and field scope, principal boundaries and denial examples. The caller and Business primitive has executable tests.
+
+### 🔹 P1-06 · Design PostgreSQL scope and roles
+
+- [ ] 🛠️ Explicit Business predicates, transaction-local scope and role matrix.
+- 🔗 **Order** After the relevant outputs of P1-05 are available.
+- 🧪 **Verify** Prove RLS fails closed for unset or foreign scope in an isolated database when authorized.
+- 📎 **Evidence** DEP-07 and AC-05.
+- 📍 **Checkpoint** ▶️ Role and scope design drafted in Phase 1. Actual two-Business RLS proof requires a separately approved isolated PostgreSQL environment.
+
+### ✅ P1-07 · Design identifiers and exact values
+
+- [x] 🛠️ Epoch plus suffix allocator contract and integer minor units.
+- 🔗 **Order** After the relevant outputs of P1-06 are available.
+- 🧪 **Verify** Check rollover, clock revisit, overflow and serializations.
+- 📎 **Evidence** Allocator and money fixtures.
+- 📍 **Checkpoint** Documented shared epoch counter, suffix encoding, signed storage range and exact INR wire values. Local formatter/parser tests passed; persisted allocator remains P2-08.
+
+### 🔹 P1-08 · Design command lifecycles
+
+- [ ] 🛠️ Expected versions, idempotency, held approvals and typed links.
+- 🔗 **Order** After the relevant outputs of P1-07 are available.
+- 🧪 **Verify** Trace simultaneous retries, expiry and approval state conflicts.
+- 📎 **Evidence** AC-06, AC-20 and AC-21.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P1-09 · Design workflow execution
+
+- [ ] 🛠️ Claim attempts, retries, safe events and authority snapshots.
+- 🔗 **Order** After the relevant outputs of P1-08 are available.
+- 🧪 **Verify** Work through lost acknowledgement and stale workers.
+- 📎 **Evidence** AC-07, AC-13 and AC-21.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P1-10 · Design publication scope
+
+- [ ] 🛠️ Transitive graph, ongoing blockers and lock ordering.
+- 🔗 **Order** After the relevant outputs of P1-09 are available.
+- 🧪 **Verify** Trace both orders of a concurrent start and publication.
+- 📎 **Evidence** AC-04 and AC-14.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P1-11 · Design client channel boundaries
+
+- [ ] 🛠️ Flutter operator app, responsive QR and representative desktop.
+- 🔗 **Order** After the relevant outputs of P1-10 are available.
+- 🧪 **Verify** Check continuation, route exposure and configured action metadata.
+- 📎 **Evidence** AC-08 and AC-24.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P1-12 · Probe providers and file inspection
+
+- [ ] 🛠️ Dependency matrix and sandbox test intent for Google, FCM/APNs, Gmail, Razorpay and Cloudinary.
+- 🔗 **Order** After the relevant outputs of P1-11 are available.
+- 🧪 **Verify** Record which checks need account authorization and test data.
+- 📎 **Evidence** DEP-02, DEP-03 and DEP-05.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P1-13 · Design operational budgets
+
+- [ ] 🛠️ Fixture, cold/warm measurement method and client support window.
+- 🔗 **Order** After the relevant outputs of P1-12 are available.
+- 🧪 **Verify** Keep architecture targets distinct from collected observations.
+- 📎 **Evidence** AC-12, AC-18 and AC-19.
+- 📍 **Checkpoint** ⬜ Planned.
+
+## 🔐 Secure foundation · Phase 2
+
+Build shared runtime controls without touching existing data.
+
+### ✅ P2-01 · Initialize reproducible OP tooling
+
+- [x] 🛠️ New isolated Node project, lockfile, strict types and formatting command.
+- 🔗 **Order** Local design boundary from Phase 1.
+- 🧪 **Verify** Install from lock and verify original worktree has no application diff.
+- 📎 **Evidence** Tooling reports.
+- 📍 **Checkpoint** Installed pinned dependencies into the clean worktree and verified declared package versions with npm ls. package-lock.json records the install.
+
+### ✅ P2-02 · Define protected caller and Business checks
+
+- [x] 🛠️ Default-deny server primitive for Business scope and caller type.
+- 🔗 **Order** After the relevant outputs of P2-01 are available.
+- 🧪 **Verify** Reject a valid business ID paired with another authority or caller.
+- 📎 **Evidence** Focused policy tests and AC-20.
+- 📍 **Checkpoint** Verified valid scope and denial for cross-Business, inactive authority, unsupported caller, malformed IDs and missing exact permission. Full OAuth and RBAC/ABAC resolution remain separate tasks.
+
+### ✅ P2-03 · Implement exact identifiers and wire checks
+
+- [x] 🛠️ Pure target ID formatter and validator as precursor to transactional allocation.
+- 🔗 **Order** After the relevant outputs of P2-02 are available.
+- 🧪 **Verify** Cover A, Z, AA and revisit-safe formatting without float conversion.
+- 📎 **Evidence** Focused identifier tests.
+- 📍 **Checkpoint** Verified exact epoch IDs, A–Z rollover, invalid wire values and large precision-safe strings. Transactional allocation remains P2-08.
+
+### ✅ P2-04 · Implement exact INR value parsing
+
+- [x] 🛠️ Wire-safe minor-unit strings and bigint arithmetic.
+- 🔗 **Order** After the relevant outputs of P2-03 are available.
+- 🧪 **Verify** Reject fractions, unsafe numbers and noncanonical inputs.
+- 📎 **Evidence** Focused money tests.
+- 📍 **Checkpoint** Verified bigint arithmetic, wire precision, rejection of fractional and numeric inputs, and storage overflow.
+
+### ✅ P2-05 · Add PostgreSQL transaction boundary
+
+- [x] 🛠️ Dedicated client with local verified Business scope and cleanup.
+- 🔗 **Order** After the relevant outputs of P2-04 are available.
+- 🧪 **Verify** Exercise commit, rollback, failed cleanup and connection reuse without real credentials.
+- 📎 **Evidence** Scope transaction tests.
+- 📍 **Checkpoint** Synthetic clients verify parameterized local Business/actor scope, same-client sequencing, rollback, discard on rollback failure and context reuse. PostgreSQL role and RLS evidence remains P2-07.
+
+### 🔹 P2-06 · Prepare initial OP database schema
+
+- [ ] 🛠️ Additive raw PostgreSQL schema and constraints for a new target database.
+- 🔗 **Order** After the relevant outputs of P2-05 are available.
+- 🧪 **Verify** Review scripts and dependency order before any authorized execution.
+- 📎 **Evidence** Schema design and AC-05.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P2-07 · Prove OP database isolation
+
+- [ ] 🛠️ Local synthetic two-Business integration harness.
+- 🔗 **Order** After the relevant outputs of P2-06 are available.
+- 🧪 **Verify** Verify explicit predicates, RLS, cross-Business FKs and runtime role privilege.
+- 📎 **Evidence** AC-05.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P2-08 · Build transactional ID allocation
+
+- [ ] 🛠️ Persistence and lock for every epoch bucket.
+- 🔗 **Order** After the relevant outputs of P2-07 are available.
+- 🧪 **Verify** Allocate concurrently and revisit an earlier epoch across restarts.
+- 📎 **Evidence** Allocator concurrency and restore evidence.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P2-09 · Build Google identity verification
+
+- [ ] 🛠️ Global user mapping from verified provider subject.
+- 🔗 **Order** After the relevant outputs of P2-08 are available.
+- 🧪 **Verify** Reject wrong audience, issuer or invalid nonce and keep PII out of output.
+- 📎 **Evidence** Synthetic identity verification.
+- 📍 **Checkpoint** ▶️ Signature, issuer, audience, expiry, nonce and verified email gating pass with local signed tokens. Persist global Google subject binding and wire server-owned nonce consumption before completing this task.
+
+### 🔹 P2-10 · Build session issuance and recovery
+
+- [ ] 🛠️ Secure app and cookie transport plus per-session and account revocation.
+- 🔗 **Order** After the relevant outputs of P2-09 are available.
+- 🧪 **Verify** Test concurrent refresh rotation and replay handling.
+- 📎 **Evidence** AC-08 and AC-15.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P2-11 · Model Business creation and claims
+
+- [ ] 🛠️ Owner-created and representative-created draft paths.
+- 🔗 **Order** After the relevant outputs of P2-10 are available.
+- 🧪 **Verify** Require intended verified acceptance before activating represented Business.
+- 📎 **Evidence** Onboarding scenario.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P2-12 · Implement canonical people and companies
+
+- [ ] 🛠️ Profiles, teams, capacities and contact delegation.
+- 🔗 **Order** After the relevant outputs of P2-11 are available.
+- 🧪 **Verify** Reject ambiguous linking and unauthorized representation without merging history.
+- 📎 **Evidence** AC-09.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P2-13 · Implement membership and invitations
+
+- [ ] 🛠️ Idempotent invitation and join/approve commands.
+- 🔗 **Order** After the relevant outputs of P2-12 are available.
+- 🧪 **Verify** Test terminal token use, user mismatch and Business fences.
+- 📎 **Evidence** Invitation API tests.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P2-14 · Implement protected ownership
+
+- [ ] 🛠️ Direct owner, transfer and last-owner invariant.
+- 🔗 **Order** After the relevant outputs of P2-13 are available.
+- 🧪 **Verify** Race two removal operations and verify the sole active owner survives.
+- 📎 **Evidence** Owner concurrency suite.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P2-15 · Implement representatives and grants
+
+- [ ] 🛠️ Audited scoped expiry, renewal and revocation.
+- 🔗 **Order** After the relevant outputs of P2-14 are available.
+- 🧪 **Verify** Confirm configuration grant does not imply support operations.
+- 📎 **Evidence** Representative access tests.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P2-16 · Implement RBAC and structured ABAC
+
+- [ ] 🛠️ Versioned policy evaluation and safe diagnostics.
+- 🔗 **Order** After the relevant outputs of P2-15 are available.
+- 🧪 **Verify** Run allow/deny, missing selectors, team and related-field tests.
+- 📎 **Evidence** Authorization suite.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P2-17 · Implement scoped audit and event writes
+
+- [ ] 🛠️ Immutable audit, event/caller contract and one commit boundary.
+- 🔗 **Order** After the relevant outputs of P2-16 are available.
+- 🧪 **Verify** Force rollback and confirm neither history nor state survives partly.
+- 📎 **Evidence** Atomicity checks.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P2-18 · Implement durable effect registry
+
+- [ ] 🛠️ Scoped request hash, stored response and durable deduplication.
+- 🔗 **Order** After the relevant outputs of P2-17 are available.
+- 🧪 **Verify** Test conflict, response expiry and effect replay.
+- 📎 **Evidence** AC-06 and AC-21.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P2-19 · Build queue claims and work leasing
+
+- [ ] 🛠️ PostgreSQL job claiming, fencing and scheduled occurrences.
+- 🔗 **Order** After the relevant outputs of P2-18 are available.
+- 🧪 **Verify** Race heartbeat and reclaim, and test stale acknowledgement.
+- 📎 **Evidence** AC-17 and AC-21.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P2-20 · Implement work authority continuity
+
+- [ ] 🛠️ Active grants for new work and bounded snapshots for ongoing runs.
+- 🔗 **Order** After the relevant outputs of P2-19 are available.
+- 🧪 **Verify** Compare disabled-user continuation with new unauthorized starts.
+- 📎 **Evidence** AC-07.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P2-21 · Build protected command dispatcher
+
+- [ ] 🛠️ Caller catalogue, target authorization, version checks and typed errors.
+- 🔗 **Order** After the relevant outputs of P2-20 are available.
+- 🧪 **Verify** Verify unsupported import or workflow call fails server-side.
+- 📎 **Evidence** AC-20.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P2-22 · Verify secure foundation exit
+
+- [ ] 🛠️ Combined tests and reviewed privilege matrix.
+- 🔗 **Order** After the relevant outputs of P2-21 are available.
+- 🧪 **Verify** Check synthetic tenant fencing, owner invariants, crash recovery and compatibility.
+- 📎 **Evidence** Phase 2 evidence record.
+- 📍 **Checkpoint** ⬜ Planned.
+
+## 🧩 Builder, workflow and channels · Phase 3
+
+Deliver a publishable configured module and a secure customer QR journey.
+
+### 🔹 P3-01 · Build definition registry
+
+- [ ] 🛠️ Immutable published versions and stable field identifiers.
+- 🔗 **Order** Prior phase exit and applicable architecture gate.
+- 🧪 **Verify** Rename and archive without losing records or field history.
+- 📎 **Evidence** AC-04.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P3-02 · Implement blank module creation
+
+- [ ] 🛠️ New scoped type, field palette and command registration.
+- 🔗 **Order** After the relevant outputs of P3-01 are available.
+- 🧪 **Verify** Create a working module from blank using only visual controls.
+- 📎 **Evidence** AC-03.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P3-03 · Validate fields and custom stages
+
+- [ ] 🛠️ Typed values, uniqueness, statuses and conditional requirements.
+- 🔗 **Order** After the relevant outputs of P3-02 are available.
+- 🧪 **Verify** Reject over-limit input and protected state mutation through custom fields.
+- 📎 **Evidence** AC-14 and AC-20.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P3-04 · Implement relationship validation
+
+- [ ] 🛠️ Cardinality, same-Business reference and reverse view.
+- 🔗 **Order** After the relevant outputs of P3-03 are available.
+- 🧪 **Verify** Reject invalid links and preserve relation history under retries.
+- 📎 **Evidence** AC-04 and AC-05.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P3-05 · Build calculations
+
+- [ ] 🛠️ Typed arithmetic, date operations and related aggregates.
+- 🔗 **Order** After the relevant outputs of P3-04 are available.
+- 🧪 **Verify** Check cycles, missing values, limits and permission-filtered derivation.
+- 📎 **Evidence** AC-14.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P3-06 · Build queries and saved views
+
+- [ ] 🛠️ Stable cursors, typed filters, authorized search and preference storage.
+- 🔗 **Order** After the relevant outputs of P3-05 are available.
+- 🧪 **Verify** Test sorted ties, forbidden fields and stale visibility.
+- 📎 **Evidence** AC-05 and AC-24.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P3-07 · Build draft and dependency diff
+
+- [ ] 🛠️ Scoped draft, where-used, impact and conflict display.
+- 🔗 **Order** After the relevant outputs of P3-06 are available.
+- 🧪 **Verify** Verify authorized dependency results and transitive calculation/workflow impacts.
+- 📎 **Evidence** AC-14.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P3-08 · Build synthetic preview
+
+- [ ] 🛠️ Saved scenarios, simulated providers and controllable clock.
+- 🔗 **Order** After the relevant outputs of P3-07 are available.
+- 🧪 **Verify** Verify no operational writes or delivery from preview and required negative cases pass.
+- 📎 **Evidence** AC-04 and AC-14.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P3-09 · Build publication transitions
+
+- [ ] 🛠️ Atomic affected-work gate and validated restoration version.
+- 🔗 **Order** After the relevant outputs of P3-08 are available.
+- 🧪 **Verify** Race publication and a new affected execution and verify unrelated work proceeds.
+- 📎 **Evidence** AC-04.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P3-10 · Build templates
+
+- [ ] 🛠️ Independent config copies with empty teams and new target QR identifiers.
+- 🔗 **Order** After the relevant outputs of P3-09 are available.
+- 🧪 **Verify** Reject copying live actors, secrets, grants or QR resources.
+- 📎 **Evidence** Template isolation tests.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P3-11 · Build readiness and activation
+
+- [ ] 🛠️ Explicit activation state with idempotent readiness steps.
+- 🔗 **Order** After the relevant outputs of P3-10 are available.
+- 🧪 **Verify** Fail midway, retry, and block new starts until ready.
+- 📎 **Evidence** AC-23.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P3-12 · Build workflow definition validator
+
+- [ ] 🛠️ Typed events and commands, graph checks, permissions and obligations.
+- 🔗 **Order** After the relevant outputs of P3-11 are available.
+- 🧪 **Verify** Reject recursion, bad event versions and paths with unresolved obligations.
+- 📎 **Evidence** AC-13, AC-14 and AC-22.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P3-13 · Build workflow engine steps
+
+- [ ] 🛠️ Persist bounded child steps, branch decisions, parallel progress and work identity.
+- 🔗 **Order** After the relevant outputs of P3-12 are available.
+- 🧪 **Verify** Restart from checkpoint without redoing completed effects.
+- 📎 **Evidence** AC-06 and AC-07.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P3-14 · Build wait and event correlation
+
+- [ ] 🛠️ Bounded early event matching, occurrence keys and timeout.
+- 🔗 **Order** After the relevant outputs of P3-13 are available.
+- 🧪 **Verify** Check wrong Business, duplicate and out-of-order events.
+- 📎 **Evidence** AC-13.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P3-15 · Build tasks and approvals
+
+- [ ] 🛠️ Atomic claim, delegated acceptance, any/all/threshold and deadlines.
+- 🔗 **Order** After the relevant outputs of P3-14 are available.
+- 🧪 **Verify** Race claims and reject configured self-approval.
+- 📎 **Evidence** AC-14.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P3-16 · Build held intents and run recovery
+
+- [ ] 🛠️ Exact intent bind, live revalidation, typed run progress and audited recovery.
+- 🔗 **Order** After the relevant outputs of P3-15 are available.
+- 🧪 **Verify** Change state or worker claim after approval and observe conflict safely.
+- 📎 **Evidence** AC-20 and AC-21.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P3-17 · Build Flutter app shell
+
+- [ ] 🛠️ Localized auth, active Business, permission-aware navigation and safe stale state.
+- 🔗 **Order** After the relevant outputs of P3-16 are available.
+- 🧪 **Verify** Use Android or iOS test targets and verify Business cache separation.
+- 📎 **Evidence** AC-07 and AC-15.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P3-18 · Build Flutter operator workspace
+
+- [ ] 🛠️ Scoped combined workspace, drafts, inbox and action views.
+- 🔗 **Order** After the relevant outputs of P3-17 are available.
+- 🧪 **Verify** Check loading, forbidden, pending, partial and confirmed behaviors.
+- 📎 **Evidence** AC-14 and AC-24.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P3-19 · Build React customer QR channel
+
+- [ ] 🛠️ Server-scoped permanent QR, purpose continuation and session reuse.
+- 🔗 **Order** After the relevant outputs of P3-18 are available.
+- 🧪 **Verify** Scan on phone and desktop, switch account and reject changed IDs.
+- 📎 **Evidence** AC-08.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P3-20 · Build representative desktop configuration
+
+- [ ] 🛠️ Authorized QR/link handoff, responsive editor and preview/publish.
+- 🔗 **Order** After the relevant outputs of P3-19 are available.
+- 🧪 **Verify** Verify expired grants and server denial on direct paths.
+- 📎 **Evidence** AC-04 and AC-05.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P3-21 · Build action availability transport
+
+- [ ] 🛠️ Current allowed actions, schemas and privacy-safe blocker explanations.
+- 🔗 **Order** After the relevant outputs of P3-20 are available.
+- 🧪 **Verify** Submit after version change and refresh the affordances.
+- 📎 **Evidence** AC-24.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P3-22 · Verify engine and channel exit
+
+- [ ] 🛠️ Working blank-module and QR scenarios on synthetic data.
+- 🔗 **Order** After the relevant outputs of P3-21 are available.
+- 🧪 **Verify** Run compatible contract, permission, localization and representative-device checks.
+- 📎 **Evidence** Phase 3 evidence record.
+- 📍 **Checkpoint** ⬜ Planned.
+
+## 💼 Connected operations · Phase 4
+
+Connect attendance, subscriptions, finance, delivery and data tools.
+
+### 🔹 P4-01 · Build private file lifecycle
+
+- [ ] 🛠️ Post-Save upload, private inspection and idempotent association.
+- 🔗 **Order** Prior phase exit and applicable architecture gate.
+- 🧪 **Verify** Exercise failed upload, forbidden download and switching Business during retry.
+- 📎 **Evidence** AC-10 and AC-15.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P4-02 · Build attendance policy resolution
+
+- [ ] 🛠️ Business default, prioritized role rules and per-person overrides.
+- 🔗 **Order** After the relevant outputs of P4-01 are available.
+- 🧪 **Verify** Test ALL/ANY, ambiguous priorities, timezone and session policy snapshot.
+- 📎 **Evidence** AC-01.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P4-03 · Build attendance evidence
+
+- [ ] 🛠️ Nonbiometric QR, location and approved selfie validation.
+- 🔗 **Order** After the relevant outputs of P4-02 are available.
+- 🧪 **Verify** Reject stale and out-of-scope evidence, and preserve originals.
+- 📎 **Evidence** AC-01 and AC-15.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P4-04 · Build attendance punches
+
+- [ ] 🛠️ Server timestamps and one open session with locked idempotent commands.
+- 🔗 **Order** After the relevant outputs of P4-03 are available.
+- 🧪 **Verify** Race duplicate punches, shift across midnight and verify correction audit.
+- 📎 **Evidence** AC-01 and AC-06.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P4-05 · Build subscription plans
+
+- [ ] 🛠️ Versioned terms and integer price validation.
+- 🔗 **Order** After the relevant outputs of P4-04 are available.
+- 🧪 **Verify** Edit a plan and prove prior assignments retain snapshots.
+- 📎 **Evidence** AC-01.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P4-06 · Build subscription lifecycle
+
+- [ ] 🛠️ Draft, activate, pause, resume, complete and cancel command transitions.
+- 🔗 **Order** After the relevant outputs of P4-05 are available.
+- 🧪 **Verify** Race states and validate nonterminal publication blockers.
+- 📎 **Evidence** AC-01 and AC-04.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P4-07 · Build immutable ledger
+
+- [ ] 🛠️ Charges, payments, waivers and linked corrections with exact amounts.
+- 🔗 **Order** After the relevant outputs of P4-06 are available.
+- 🧪 **Verify** Prove ledger reconstruction and scope across document and counterparty.
+- 📎 **Evidence** AC-01 and AC-23.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P4-08 · Build allocations and credit policy
+
+- [ ] 🛠️ Partial and multi-document settlement with explicit credits.
+- 🔗 **Order** After the relevant outputs of P4-07 are available.
+- 🧪 **Verify** Race allocations, reject default overpayment and track pending proof.
+- 📎 **Evidence** AC-06.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P4-09 · Build manual payment verification
+
+- [ ] 🛠️ Evidence upload, permissioned review, state and audit.
+- 🔗 **Order** After the relevant outputs of P4-08 are available.
+- 🧪 **Verify** Reject unsupported callers and avoid paid state on evidence submission.
+- 📎 **Evidence** AC-15 and AC-20.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P4-10 · Build stable receipts
+
+- [ ] 🛠️ Transactional display number and issued snapshot with historical link.
+- 🔗 **Order** After the relevant outputs of P4-09 are available.
+- 🧪 **Verify** Replay confirmed payment and reproduce old receipt after presentation changes.
+- 📎 **Evidence** AC-16.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P4-11 · Build provider payment adapter
+
+- [ ] 🛠️ Razorpay test flow, signature checks and merchant scoping.
+- 🔗 **Order** After the relevant outputs of P4-10 are available.
+- 🧪 **Verify** Test duplicate provider events and uncertain dispatch using approved sandbox credentials.
+- 📎 **Evidence** DEP-02 and AC-06.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P4-12 · Build refunds and reconciliation
+
+- [ ] 🛠️ Reasoned undo postings, daily close and audited discrepancies.
+- 🔗 **Order** After the relevant outputs of P4-11 are available.
+- 🧪 **Verify** Verify refund cap and interrupted reconciliation with preserved ledger history.
+- 📎 **Evidence** AC-16 and AC-21.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P4-13 · Build notification delivery
+
+- [ ] 🛠️ Authorized preference-aware dispatch with FCM/APNs and Gmail adapters.
+- 🔗 **Order** After the relevant outputs of P4-12 are available.
+- 🧪 **Verify** Verify no production recipients in test and deduplicate delivery.
+- 📎 **Evidence** DEP-02 and AC-12.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P4-14 · Build provider health
+
+- [ ] 🛠️ Scoped status, safe errors and reconnect/reconcile controls.
+- 🔗 **Order** After the relevant outputs of P4-13 are available.
+- 🧪 **Verify** Exercise permission boundaries and connection degradation.
+- 📎 **Evidence** AC-16.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P4-15 · Build authorized imports
+
+- [ ] 🛠️ Mapping, explicit confirmation, per-row identity and progress.
+- 🔗 **Order** After the relevant outputs of P4-14 are available.
+- 🧪 **Verify** Retry failed chunks and verify prior committed effects and scope.
+- 📎 **Evidence** AC-16 and AC-17.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P4-16 · Build authorized exports
+
+- [ ] 🛠️ Stable scoped filters, current auth and expiring downloads.
+- 🔗 **Order** After the relevant outputs of P4-15 are available.
+- 🧪 **Verify** Revoke authorization between generation and download.
+- 📎 **Evidence** AC-05 and AC-16.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P4-17 · Build essential reports
+
+- [ ] 🛠️ Permission-safe list and summary views for launch flows.
+- 🔗 **Order** After the relevant outputs of P4-16 are available.
+- 🧪 **Verify** Show partial/unknown data distinctly and validate total reproducibility.
+- 📎 **Evidence** AC-01 and AC-24.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P4-18 · Run cross-industry fixtures
+
+- [ ] 🛠️ Gym, tiffin and restaurant-style examples from shared capabilities.
+- 🔗 **Order** After the relevant outputs of P4-17 are available.
+- 🧪 **Verify** Check dedicated configurations without specialist module dependencies.
+- 📎 **Evidence** AC-01 through AC-03.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P4-19 · Verify connected operations exit
+
+- [ ] 🛠️ Integrated domain and approved provider test evidence.
+- 🔗 **Order** After the relevant outputs of P4-18 are available.
+- 🧪 **Verify** Run concurrent, duplicate, stale, failure and authorization scenarios.
+- 📎 **Evidence** Phase 4 evidence record.
+- 📍 **Checkpoint** ⬜ Planned.
+
+## 🚦 Pilot and release readiness · Phase 5
+
+Measure the approved targets and prove safe recovery before rollout.
+
+### 🔹 P5-01 · Build operational observation
+
+- [ ] 🛠️ Safe traces, failure metrics, queue age and redacted pilot diagnostics.
+- 🔗 **Order** Prior phase exit and applicable architecture gate.
+- 🧪 **Verify** Check failure visibility without PII or secrets.
+- 📎 **Evidence** AC-12 and AC-17.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P5-02 · Prepare incident and support response
+
+- [ ] 🛠️ Responder, runbooks, auditable pause and privacy-safe support.
+- 🔗 **Order** After the relevant outputs of P5-01 are available.
+- 🧪 **Verify** Simulate loss of provider or workers and contain new starts.
+- 📎 **Evidence** AC-18.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P5-03 · Build release compatibility gates
+
+- [ ] 🛠️ API/event/config consumer checks and supported version window.
+- 🔗 **Order** After the relevant outputs of P5-02 are available.
+- 🧪 **Verify** Exercise stale client and in-flight run across a compatible release.
+- 📎 **Evidence** AC-18 and AC-22.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P5-04 · Build pilot rollout controls
+
+- [ ] 🛠️ Audited per-Business enable and safe pause independent of authorization.
+- 🔗 **Order** After the relevant outputs of P5-03 are available.
+- 🧪 **Verify** Pause new starts and preserve reconciliation and eligible continuation.
+- 📎 **Evidence** AC-18.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P5-05 · Benchmark representative load
+
+- [ ] 🛠️ Ten Businesses, 100 active sessions and one 10,000-record fixture.
+- 🔗 **Order** After the relevant outputs of P5-04 are available.
+- 🧪 **Verify** Record warm p95, cold starts and fair batch behavior.
+- 📎 **Evidence** AC-12 and AC-17.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P5-06 · Verify delivery objectives
+
+- [ ] 🛠️ Provider dispatch age and failure recovery under load.
+- 🔗 **Order** After the relevant outputs of P5-05 are available.
+- 🧪 **Verify** Separate accepted dispatch from device or inbox delivery.
+- 📎 **Evidence** DEP-01 and AC-12.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P5-07 · Prove isolated database restore
+
+- [ ] 🛠️ Recover schema, allocator, effects and archived history in an isolated target.
+- 🔗 **Order** After the relevant outputs of P5-06 are available.
+- 🧪 **Verify** Measure RPO and RTO with synthetic data and verify tenant extraction.
+- 📎 **Evidence** AC-11, AC-12 and AC-19.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P5-08 · Prove private media recovery
+
+- [ ] 🛠️ Binary and key recovery path with auditable scope.
+- 🔗 **Order** After the relevant outputs of P5-07 are available.
+- 🧪 **Verify** Verify missing evidence is detected and cleanup holds respected.
+- 📎 **Evidence** DEP-04 and DEP-05.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P5-09 · Verify localized client journeys
+
+- [ ] 🛠️ English/Hindi, keyboard, screen reader and representative lower-end device.
+- 🔗 **Order** After the relevant outputs of P5-08 are available.
+- 🧪 **Verify** Exercise QR start, text scaling, contrast, touch targets and weak-network feedback.
+- 📎 **Evidence** AC-19.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P5-10 · Resolve commercial and production gates
+
+- [ ] 🛠️ Written dispositions and measured technical evidence.
+- 🔗 **Order** After the relevant outputs of P5-09 are available.
+- 🧪 **Verify** Record provider and hosting blockers without starting paid services.
+- 📎 **Evidence** DEP-01 through DEP-07.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P5-11 · Run controlled pilot
+
+- [ ] 🛠️ Authorized multi-configuration pilot with rollback or pause plan.
+- 🔗 **Order** After the relevant outputs of P5-10 are available.
+- 🧪 **Verify** Observe real approved pilot metrics and fix regressions before broader rollout.
+- 📎 **Evidence** Phase 5 evidence record.
+- 📍 **Checkpoint** ⬜ Planned.
+
+### 🔹 P5-12 · Prepare release handoff
+
+- [ ] 🛠️ Verified acceptance, runbooks, deferred register and named decision owner.
+- 🔗 **Order** After the relevant outputs of P5-11 are available.
+- 🧪 **Verify** Retain unresolved gates and publish one current checkpoint.
+- 📎 **Evidence** AC-01 through AC-24.
+- 📍 **Checkpoint** ⬜ Planned.
+
+## 🗃️ Explicitly deferred work · Phase 6
+
+Keep later work behind the owner's current scope.
+
+### 🔹 P6-01 · Retain migration boundary
+
+- [ ] 🛠️ Existing dataset and production remain on main until explicitly reopened.
+- 🔗 **Order** Separate owner instruction.
+- 🧪 **Verify** Record authorization before any source extraction, schema change or cutover.
+- 📎 **Evidence** DEP-08.
+- 📍 **Checkpoint** ⏸️ Deferred under current owner direction.
+
+### 🔹 P6-02 · Retain biometrics boundary
+
+- [ ] 🛠️ Current nonbiometric attendance remains review baseline.
+- 🔗 **Order** After the relevant outputs of P6-01 are available.
+- 🧪 **Verify** Obtain separate decision for devices, consent, proof and security.
+- 📎 **Evidence** DEP-08.
+- 📍 **Checkpoint** ⏸️ Deferred under current owner direction.
+
+### 🔹 P6-03 · Retain specialist module boundary
+
+- [ ] 🛠️ New module roadmap after foundation and pilot.
+- 🔗 **Order** After the relevant outputs of P6-02 are available.
+- 🧪 **Verify** Require concrete scope, contract change and acceptance evidence.
+- 📎 **Evidence** ARCHITECTURE §13.1.
+- 📍 **Checkpoint** ⏸️ Deferred under current owner direction.
+
+### 🔹 P6-04 · Retain optional platform features
+
+- [ ] 🛠️ Public partner interfaces, general proof, protected substates and template upgrades remain deferred.
+- 🔗 **Order** After the relevant outputs of P6-03 are available.
+- 🧪 **Verify** Check release scope and revisit only under documented product decision.
+- 📎 **Evidence** ADR-190 through ADR-198.
+- 📍 **Checkpoint** ⏸️ Deferred under current owner direction.
+
+
+## 🧪 Verification design by boundary
+
+### 🔐 Identity and authorization
+
+- Use synthetic accounts in reserved test domains and distinguish verified identity from Business profile state.
+- Model a user authorized in two Businesses and attempt a cross-Business link while both memberships are active.
+- Model a Business member with an applicable ordinary grant and an explicit matching ABAC denial.
+- Test one missing policy attribute and one derived value from a hidden relationship.
+- Exercise protected owner behavior and ensure entitlement, publication and resource checks still apply.
+- Revoke a representative grant during a signed-in session and confirm direct API requests fail.
+- Revoke a Business membership and separately revoke account sessions across devices.
+
+### 🧮 Financial and attendance integrity
+
+- Define the canonical wire amount, currency, sign, rounding point and overflow behavior for calculations.
+- Reconcile ledger totals from recorded postings rather than trusting stored UI balances.
+- Exercise two payments competing for one available allocation and duplicate receipt requests.
+- Cover failed, pending, verified, reversed and disputed evidence across both manual and provider flows.
+- Exercise policy changes across an open attendance session while keeping the original policy snapshot.
+- Verify local-date reporting over midnight and preserve authoritative UTC timestamps.
+- Validate supported proof combinations separately for clock-in and clock-out.
+- Verify reversal and correction records cite their source and retain original evidence.
+
+### 🏃 Crash and retry matrix
+
+| Failure point | Required observation |
+| --- | --- |
+| Before first write | Retrying is safe and there is no committed effect. |
+| After domain write, before commit | State, audit and outbox roll back together. |
+| After commit, before job acknowledgement | Retry obtains the prior effect and the workflow advances once. |
+| After provider accepts, before receipt is known | The command stays uncertain until reconciliation. |
+| After worker lease expiry | An older claim cannot heartbeat, checkpoint or complete. |
+| After cached response expiry | Durable effect uniqueness still applies. |
+| During restore of queued work | Verify allocated IDs, effect keys, scheduled occurrences and provider reconciliation state. |
+| During Business or permission change | Eligible continuation remains bounded; unauthorized independent work fails. |
+
+### 🧑‍💻 Client integration
+
+- Create mobile/QR contract fixtures for each API state the client can render.
+- Keep endpoint error codes and field message keys stable across compatible API versions.
+- Compare displayed permitted options with an actual rejected direct request to prove hidden UI is insufficient.
+- Exercise switched Business context before sending a pending form and after a successful upload retry.
+- Test constrained bandwidth separately from server execution time.
+- Keep rollout coverage independent from cache or offline behavior.
+
+## 🗺️ Phase gates and proof artifacts
+
+| Gate | Required proof | Boundary |
+| --- | --- | --- |
+| G-01 Design | Data model, commands, authorization, host findings, support window and acceptance plan. | Local-only feasibility can run independently of production approval. |
+| G-02 Foundation | Two-Business isolation, owner concurrency, identity and lease tests. | Verify effective runtime roles in a separately authorized synthetic database. |
+| G-03 Engine | Blank module, preview, publish race, task recovery and QR account-switch journeys. | Confirm supported UI channels and contract versions. |
+| G-04 Operations | Immutable financial/attendance evidence, authorized adapters and multi-module journeys. | Provider production credentials and resource creation require authorization. |
+| G-05 Pilot | Compatible release, restore rehearsal, measured service targets and signed production dispositions. | Treat open DEP items as unresolved until evidence and approvals exist. |
+
+### 📊 Measurements to record
+
+| Measurement | Baseline target | Evidence detail |
+| --- | --- | --- |
+| Warm simple read | p95 ≤ 500 ms | Record concurrent sessions, row count, request mix and sample count. |
+| Warm simple committed command | p95 ≤ 1 s | Include transaction commit and report cold starts separately. |
+| Eligible push/email dispatch | Normally ≤ 60 s | Start at scheduled due time; separate acceptance by provider from device delivery. |
+| Database restore RPO | ≤ 24 h | Measure from latest recoverable point with correctly scoped records. |
+| Database restore RTO | ≤ 4 h | Measure on an isolated restore, including consistency verification. |
+
+### 🧯 Decision and recovery notes
+
+- For any new dependency, record the capability it supplies and how it is verified locally.
+- If a selected mechanism fails a documented requirement, include the reproducible evidence and impact in the checkpoint and flag the decision to the owner.
+- Preserve branch history using normal commits and review remote head before any branch publication.
+- Capture exactly which checks ran and distinguish stubs, mocks, local integration runs and approved provider sandboxes.
+- After every completed task, update the related checkpoint before taking up the next item.
+- Any future launch-critical unsupported format, policy gap or provider issue remains visible in the acceptance ledger.
+- Update the architecture handoff when a phase or product decision changes; the plan records finer-grained implementation progress.
+
+
+## 🔎 Release evidence map
+
+| Acceptance scope | Primary phases |
+| --- | --- |
+| AC-01–06, AC-09–11 and AC-16 | Secure foundations, configured modules and connected operations |
+| AC-07/08, AC-13–15 and AC-20–24 | Identity, builder, workflows and clients |
+| AC-12 and AC-17–19 | Pilot performance, fault tests, compatibility, restore and device accessibility |
+
+## 🧾 Checkpoint history
+
+- 2026-12-08 · Plan created from finalized target architecture. `main` and clean `OP` baseline verified.
+- 2026-12-08 · P1-01 · Checked Vercel Hobby commercial eligibility, Daemon quotas and legacy Cron precision. Production remains gated under DEP-01 and QF-046. [Terms](https://vercel.com/legal/terms#4.-hobby-plan) · [Daemons](https://vercel.com/docs/daemons/limits) · [Cron](https://vercel.com/docs/schedules/cron-jobs/usage-and-pricing).
+- 2026-12-08 · P2-01 · Installed pinned dependencies into the clean worktree and verified declared package versions with npm ls. package-lock.json records the install.
+- 2026-12-08 · P1-02 · Native Nest NodeAdapter passed a real loopback test for versioned health, OpenAPI JSON and safe 404. Representative database-backed load is still P5-05.
+- 2026-12-08 · P2-03 · Verified exact epoch IDs, A–Z rollover, invalid wire values and large precision-safe strings. Transactional allocation remains P2-08.
+- 2026-12-08 · P2-04 · Verified bigint arithmetic, wire precision, rejection of fractional and numeric inputs, and storage overflow.
+- 2026-12-08 · P2-02 · Verified valid scope and denial for cross-Business, inactive authority, unsupported caller, malformed IDs and missing exact permission. Full OAuth and RBAC/ABAC resolution remain separate tasks.
+- 2026-12-08 · P2-05 · Synthetic clients verify parameterized local Business/actor scope, same-client sequencing, rollback, discard on rollback failure and context reuse. PostgreSQL role and RLS evidence remains P2-07.
+- 2026-12-08 · P1-03 · Added the logical ownership and constraints table for global identity, Business resources, workflow and operations. Physical schema remains P2-06.
+- 2026-12-08 · P1-04 · Documented versioned routes, action metadata, errors and retry contracts. Liveness, OpenAPI and safe errors are verified through the real adapter.
+- 2026-12-08 · P1-05 · Recorded active versus snapshotted authority, Business and field scope, principal boundaries and denial examples. The caller and Business primitive has executable tests.
+- 2026-12-08 · P1-07 · Documented shared epoch counter, suffix encoding, signed storage range and exact INR wire values. Local formatter/parser tests passed; persisted allocator remains P2-08.
