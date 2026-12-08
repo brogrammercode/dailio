@@ -7,9 +7,16 @@ CREATE ROLE op_business_runtime NOLOGIN NOSUPERUSER NOBYPASSRLS;
 
 CREATE ROLE op_onboarding_runtime NOLOGIN NOSUPERUSER NOBYPASSRLS;
 
+CREATE ROLE op_ownership_runtime NOLOGIN NOSUPERUSER NOBYPASSRLS;
+GRANT op_business_runtime TO op_ownership_runtime;
+
+CREATE ROLE op_representative_runtime NOLOGIN NOSUPERUSER NOBYPASSRLS;
+
+CREATE ROLE op_worker_runtime NOLOGIN NOSUPERUSER NOBYPASSRLS;
+
 CREATE SCHEMA op AUTHORIZATION op_schema_owner;
 REVOKE ALL ON SCHEMA op FROM PUBLIC;
-GRANT USAGE ON SCHEMA op TO op_identity_runtime, op_business_runtime, op_onboarding_runtime;
+GRANT USAGE ON SCHEMA op TO op_identity_runtime, op_business_runtime, op_onboarding_runtime, op_representative_runtime, op_worker_runtime;
 
 SET LOCAL ROLE op_schema_owner;
 
@@ -199,5 +206,410 @@ GRANT SELECT, INSERT ON op.business_setup_requests, op.business_owner_claims TO 
 GRANT UPDATE (accepted_user_id, consumed_at) ON op.business_owner_claims TO op_onboarding_runtime;
 GRANT SELECT, INSERT ON op.id_epoch_counters TO op_onboarding_runtime;
 GRANT UPDATE (last_sequence) ON op.id_epoch_counters TO op_onboarding_runtime;
+
+ALTER TABLE op.business_people ADD COLUMN intended_email text, ADD COLUMN blocked_at timestamptz;
+CREATE INDEX op_business_person_intended_email ON op.business_people (business_id, intended_email)
+  WHERE archived_at IS NULL;
+
+CREATE TABLE op.business_companies (
+  id op.platform_id PRIMARY KEY,
+  business_id op.platform_id NOT NULL REFERENCES op.businesses(id),
+  name text NOT NULL CHECK (length(trim(name)) > 0),
+  archived_at timestamptz,
+  UNIQUE (business_id, id)
+);
+CREATE TABLE op.person_capacities (
+  id op.platform_id PRIMARY KEY,
+  business_id op.platform_id NOT NULL,
+  entity_id op.platform_id NOT NULL,
+  capacity text NOT NULL CHECK (capacity IN ('staff', 'customer', 'supplier')),
+  active boolean NOT NULL,
+  FOREIGN KEY (business_id, entity_id) REFERENCES op.business_people (business_id, id),
+  UNIQUE (business_id, entity_id, capacity)
+);
+CREATE TABLE op.company_capacities (
+  id op.platform_id PRIMARY KEY,
+  business_id op.platform_id NOT NULL,
+  entity_id op.platform_id NOT NULL,
+  capacity text NOT NULL CHECK (capacity IN ('customer', 'supplier')),
+  active boolean NOT NULL,
+  FOREIGN KEY (business_id, entity_id) REFERENCES op.business_companies (business_id, id),
+  UNIQUE (business_id, entity_id, capacity)
+);
+CREATE TABLE op.company_contacts (
+  id op.platform_id PRIMARY KEY,
+  business_id op.platform_id NOT NULL,
+  person_id op.platform_id NOT NULL,
+  company_id op.platform_id NOT NULL,
+  intended_email text NOT NULL,
+  permissions text[] NOT NULL CHECK (cardinality(permissions) BETWEEN 1 AND 3
+    AND permissions <@ ARRAY['company.history.read', 'company.action.submit', 'company.contacts.delegate']::text[]),
+  accepted_at timestamptz,
+  revoked_at timestamptz,
+  FOREIGN KEY (business_id, person_id) REFERENCES op.business_people (business_id, id),
+  FOREIGN KEY (business_id, company_id) REFERENCES op.business_companies (business_id, id)
+);
+CREATE UNIQUE INDEX op_company_contact_current ON op.company_contacts (business_id, company_id, person_id)
+  WHERE revoked_at IS NULL;
+CREATE TABLE op.directory_commands (
+  id op.platform_id PRIMARY KEY,
+  business_id op.platform_id NOT NULL REFERENCES op.businesses(id),
+  actor_id op.platform_id NOT NULL REFERENCES op.users(id),
+  command text NOT NULL,
+  key_digest text NOT NULL CHECK (key_digest ~ '^[0-9a-f]{64}$'),
+  input_digest text NOT NULL CHECK (input_digest ~ '^[0-9a-f]{64}$'),
+  UNIQUE (business_id, actor_id, command, key_digest),
+  UNIQUE (business_id, actor_id, id)
+);
+CREATE TABLE op.directory_audit (
+  id op.platform_id PRIMARY KEY,
+  business_id op.platform_id NOT NULL REFERENCES op.businesses(id),
+  actor_id op.platform_id NOT NULL REFERENCES op.users(id),
+  event text NOT NULL,
+  subject_id op.platform_id NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+
+ALTER TABLE op.business_companies ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.business_companies FORCE ROW LEVEL SECURITY;
+CREATE POLICY business_companies_scope ON op.business_companies TO op_business_runtime
+  USING (business_id = nullif(current_setting('dailio.business_id', true), ''))
+  WITH CHECK (business_id = nullif(current_setting('dailio.business_id', true), ''));
+
+ALTER TABLE op.person_capacities ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.person_capacities FORCE ROW LEVEL SECURITY;
+CREATE POLICY person_capacities_scope ON op.person_capacities TO op_business_runtime
+  USING (business_id = nullif(current_setting('dailio.business_id', true), ''))
+  WITH CHECK (business_id = nullif(current_setting('dailio.business_id', true), ''));
+
+ALTER TABLE op.company_capacities ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.company_capacities FORCE ROW LEVEL SECURITY;
+CREATE POLICY company_capacities_scope ON op.company_capacities TO op_business_runtime
+  USING (business_id = nullif(current_setting('dailio.business_id', true), ''))
+  WITH CHECK (business_id = nullif(current_setting('dailio.business_id', true), ''));
+
+ALTER TABLE op.company_contacts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.company_contacts FORCE ROW LEVEL SECURITY;
+CREATE POLICY company_contacts_scope ON op.company_contacts TO op_business_runtime
+  USING (business_id = nullif(current_setting('dailio.business_id', true), ''))
+  WITH CHECK (business_id = nullif(current_setting('dailio.business_id', true), ''));
+
+ALTER TABLE op.directory_commands ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.directory_commands FORCE ROW LEVEL SECURITY;
+CREATE POLICY directory_commands_scope ON op.directory_commands TO op_business_runtime
+  USING (business_id = nullif(current_setting('dailio.business_id', true), ''))
+  WITH CHECK (business_id = nullif(current_setting('dailio.business_id', true), ''));
+CREATE POLICY directory_commands_actor ON op.directory_commands AS RESTRICTIVE TO op_business_runtime
+  USING (actor_id = nullif(current_setting('dailio.actor_id', true), ''))
+  WITH CHECK (actor_id = nullif(current_setting('dailio.actor_id', true), ''));
+
+ALTER TABLE op.directory_audit ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.directory_audit FORCE ROW LEVEL SECURITY;
+CREATE POLICY directory_audit_scope ON op.directory_audit TO op_business_runtime
+  USING (business_id = nullif(current_setting('dailio.business_id', true), ''))
+  WITH CHECK (business_id = nullif(current_setting('dailio.business_id', true), ''));
+
+GRANT INSERT ON op.business_people, op.business_teams, op.business_team_members TO op_business_runtime;
+GRANT UPDATE (user_id) ON op.business_people TO op_business_runtime;
+GRANT SELECT, INSERT ON op.business_companies, op.person_capacities, op.company_capacities, op.company_contacts, op.directory_commands TO op_business_runtime;
+GRANT UPDATE (active) ON op.person_capacities, op.company_capacities TO op_business_runtime;
+GRANT UPDATE (accepted_at) ON op.company_contacts TO op_business_runtime;
+GRANT INSERT ON op.directory_audit TO op_business_runtime;
+
+CREATE TABLE op.staff_roles (
+  id op.platform_id PRIMARY KEY,
+  business_id op.platform_id NOT NULL REFERENCES op.businesses(id),
+  name text NOT NULL CHECK (upper(trim(name)) <> 'OWNER'),
+  archived_at timestamptz,
+  UNIQUE (business_id, id)
+);
+CREATE TABLE op.staff_role_assignments (
+  id op.platform_id PRIMARY KEY,
+  business_id op.platform_id NOT NULL,
+  person_id op.platform_id NOT NULL,
+  role_id op.platform_id NOT NULL,
+  revoked_at timestamptz,
+  FOREIGN KEY (business_id, person_id) REFERENCES op.business_people (business_id, id),
+  FOREIGN KEY (business_id, role_id) REFERENCES op.staff_roles (business_id, id)
+);
+CREATE UNIQUE INDEX op_staff_role_current ON op.staff_role_assignments (business_id, person_id, role_id)
+  WHERE revoked_at IS NULL;
+CREATE TABLE op.staff_admissions (
+  id op.platform_id PRIMARY KEY,
+  business_id op.platform_id NOT NULL,
+  person_id op.platform_id NOT NULL,
+  kind text NOT NULL CHECK (kind IN ('invite', 'request')),
+  state text NOT NULL CHECK (state IN ('pending', 'accepted', 'revoked')),
+  token_digest text UNIQUE CHECK (token_digest ~ '^[0-9a-f]{64}$'),
+  intended_email text,
+  role_ids text[],
+  expires_at timestamptz,
+  decided_at timestamptz,
+  FOREIGN KEY (business_id, person_id) REFERENCES op.business_people (business_id, id),
+  CHECK ((state = 'pending') = (decided_at IS NULL)),
+  CHECK ((kind = 'invite' AND token_digest IS NOT NULL AND intended_email IS NOT NULL AND expires_at IS NOT NULL AND role_ids IS NOT NULL)
+    OR (kind = 'request' AND token_digest IS NULL AND intended_email IS NULL AND expires_at IS NULL AND state <> 'revoked'))
+);
+CREATE UNIQUE INDEX op_pending_staff_request ON op.staff_admissions (business_id, person_id)
+  WHERE kind = 'request' AND state = 'pending';
+
+ALTER TABLE op.staff_roles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.staff_roles FORCE ROW LEVEL SECURITY;
+CREATE POLICY staff_roles_scope ON op.staff_roles TO op_business_runtime
+  USING (business_id = nullif(current_setting('dailio.business_id', true), ''))
+  WITH CHECK (business_id = nullif(current_setting('dailio.business_id', true), ''));
+
+ALTER TABLE op.staff_role_assignments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.staff_role_assignments FORCE ROW LEVEL SECURITY;
+CREATE POLICY staff_role_assignments_scope ON op.staff_role_assignments TO op_business_runtime
+  USING (business_id = nullif(current_setting('dailio.business_id', true), ''))
+  WITH CHECK (business_id = nullif(current_setting('dailio.business_id', true), ''));
+
+ALTER TABLE op.staff_admissions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.staff_admissions FORCE ROW LEVEL SECURITY;
+CREATE POLICY staff_admissions_scope ON op.staff_admissions TO op_business_runtime
+  USING (business_id = nullif(current_setting('dailio.business_id', true), ''))
+  WITH CHECK (business_id = nullif(current_setting('dailio.business_id', true), ''));
+GRANT SELECT ON op.staff_roles TO op_business_runtime;
+GRANT SELECT, INSERT ON op.staff_role_assignments, op.staff_admissions TO op_business_runtime;
+GRANT UPDATE (revoked_at) ON op.staff_role_assignments TO op_business_runtime;
+GRANT UPDATE (state, decided_at, role_ids) ON op.staff_admissions TO op_business_runtime;
+
+ALTER TABLE op.business_owners ADD COLUMN revoked_at timestamptz;
+CREATE INDEX op_business_owner_active ON op.business_owners (business_id, user_id) WHERE revoked_at IS NULL;
+CREATE POLICY direct_ownership_scope ON op.business_owners TO op_ownership_runtime
+  USING (business_id = nullif(current_setting('dailio.business_id', true), ''))
+  WITH CHECK (business_id = nullif(current_setting('dailio.business_id', true), ''));
+GRANT SELECT, INSERT ON op.business_owners TO op_ownership_runtime;
+GRANT UPDATE (revoked_at) ON op.business_owners TO op_ownership_runtime;
+
+CREATE TABLE op.ownership_transfers (
+  id op.platform_id PRIMARY KEY,
+  business_id op.platform_id NOT NULL,
+  outgoing_user_id op.platform_id NOT NULL,
+  incoming_user_id op.platform_id NOT NULL REFERENCES op.users(id),
+  incoming_person_id op.platform_id NOT NULL,
+  token_digest text NOT NULL UNIQUE CHECK (token_digest ~ '^[0-9a-f]{64}$'),
+  email_digest text NOT NULL CHECK (email_digest ~ '^[0-9a-f]{64}$'),
+  expires_at timestamptz NOT NULL,
+  accepted_at timestamptz,
+  revoked_at timestamptz,
+  FOREIGN KEY (business_id, outgoing_user_id) REFERENCES op.business_owners(business_id, user_id),
+  FOREIGN KEY (business_id, incoming_person_id) REFERENCES op.business_people(business_id, id),
+  CHECK (outgoing_user_id <> incoming_user_id),
+  CHECK (accepted_at IS NULL OR revoked_at IS NULL)
+);
+CREATE TABLE op.ownership_security_outbox (
+  id op.platform_id PRIMARY KEY,
+  business_id op.platform_id NOT NULL REFERENCES op.businesses(id),
+  event text NOT NULL CHECK (event IN ('ownership_transferred', 'ownership_relinquished')),
+  subject_id op.platform_id NOT NULL,
+  recipient_user_ids text[] NOT NULL CHECK (cardinality(recipient_user_ids) > 0),
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+
+ALTER TABLE op.ownership_transfers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.ownership_transfers FORCE ROW LEVEL SECURITY;
+CREATE POLICY ownership_transfers_scope ON op.ownership_transfers TO op_ownership_runtime
+  USING (business_id = nullif(current_setting('dailio.business_id', true), ''))
+  WITH CHECK (business_id = nullif(current_setting('dailio.business_id', true), ''));
+
+ALTER TABLE op.ownership_security_outbox ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.ownership_security_outbox FORCE ROW LEVEL SECURITY;
+CREATE POLICY ownership_security_outbox_scope ON op.ownership_security_outbox TO op_ownership_runtime
+  USING (business_id = nullif(current_setting('dailio.business_id', true), ''))
+  WITH CHECK (business_id = nullif(current_setting('dailio.business_id', true), ''));
+GRANT SELECT, INSERT ON op.ownership_transfers TO op_ownership_runtime;
+GRANT UPDATE (accepted_at, revoked_at) ON op.ownership_transfers TO op_ownership_runtime;
+GRANT INSERT ON op.ownership_security_outbox TO op_ownership_runtime;
+
+CREATE TABLE op.representative_grants (
+  id op.platform_id PRIMARY KEY,
+  business_id op.platform_id NOT NULL REFERENCES op.businesses(id),
+  representative_user_id op.platform_id NOT NULL REFERENCES op.users(id),
+  granted_by op.platform_id NOT NULL,
+  scopes text[] NOT NULL CHECK (cardinality(scopes) BETWEEN 1 AND 4
+    AND scopes <@ ARRAY['configuration.read','configuration.edit-draft','configuration.preview','configuration.publish']::text[]),
+  expires_at timestamptz NOT NULL,
+  expiry_noted_at timestamptz,
+  revoked_at timestamptz,
+  FOREIGN KEY (business_id, granted_by) REFERENCES op.business_owners (business_id, user_id),
+  CHECK (representative_user_id <> granted_by)
+);
+CREATE UNIQUE INDEX op_representative_grant_open ON op.representative_grants(business_id,representative_user_id)
+  WHERE revoked_at IS NULL;
+ALTER TABLE op.representative_grants ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.representative_grants FORCE ROW LEVEL SECURITY;
+CREATE POLICY representative_owner_scope ON op.representative_grants TO op_ownership_runtime
+  USING (business_id = nullif(current_setting('dailio.business_id', true), ''))
+  WITH CHECK (business_id = nullif(current_setting('dailio.business_id', true), ''));
+CREATE POLICY representative_person_scope ON op.representative_grants FOR SELECT TO op_representative_runtime
+  USING (business_id = nullif(current_setting('dailio.business_id', true), '')
+    AND representative_user_id = nullif(current_setting('dailio.actor_id', true), ''));
+GRANT SELECT, INSERT ON op.representative_grants TO op_ownership_runtime;
+GRANT UPDATE (expires_at, expiry_noted_at, revoked_at) ON op.representative_grants TO op_ownership_runtime;
+GRANT SELECT ON op.representative_grants TO op_representative_runtime;
+
+CREATE TABLE op.team_role_assignments (
+  id op.platform_id PRIMARY KEY,
+  business_id op.platform_id NOT NULL,
+  team_id op.platform_id NOT NULL,
+  role_id op.platform_id NOT NULL,
+  revoked_at timestamptz,
+  FOREIGN KEY (business_id, team_id) REFERENCES op.business_teams (business_id, id),
+  FOREIGN KEY (business_id, role_id) REFERENCES op.staff_roles (business_id, id)
+);
+CREATE UNIQUE INDEX op_team_role_current ON op.team_role_assignments (business_id, team_id, role_id)
+  WHERE revoked_at IS NULL;
+CREATE TABLE op.staff_role_permissions (
+  business_id op.platform_id NOT NULL,
+  role_id op.platform_id NOT NULL,
+  permission text NOT NULL CHECK (permission ~ '^[a-z][a-z0-9.-]{1,119}$' AND permission !~ '^(platform|internal)\.'),
+  resource_kind text NOT NULL,
+  field_name text NOT NULL DEFAULT '',
+  PRIMARY KEY (business_id, role_id, permission, resource_kind, field_name),
+  FOREIGN KEY (business_id, role_id) REFERENCES op.staff_roles (business_id, id)
+);
+CREATE TABLE op.authorization_versions (
+  id op.platform_id PRIMARY KEY,
+  business_id op.platform_id NOT NULL REFERENCES op.businesses (id),
+  published_at timestamptz,
+  superseded_at timestamptz,
+  UNIQUE (business_id, id)
+);
+CREATE UNIQUE INDEX op_authorization_one_published ON op.authorization_versions (business_id)
+  WHERE published_at IS NOT NULL AND superseded_at IS NULL;
+CREATE TABLE op.authorization_rules (
+  id op.platform_id PRIMARY KEY,
+  business_id op.platform_id NOT NULL,
+  version_id op.platform_id NOT NULL,
+  permission text NOT NULL,
+  resource_kind text NOT NULL,
+  field_name text NOT NULL DEFAULT '',
+  effect text NOT NULL CHECK (effect IN ('allow','deny')),
+  condition jsonb NOT NULL,
+  FOREIGN KEY (business_id, version_id) REFERENCES op.authorization_versions (business_id, id)
+);
+CREATE INDEX op_authorization_rule_target
+  ON op.authorization_rules (business_id, version_id, permission, resource_kind, field_name);
+
+ALTER TABLE op.team_role_assignments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.team_role_assignments FORCE ROW LEVEL SECURITY;
+CREATE POLICY team_role_assignments_scope ON op.team_role_assignments FOR SELECT TO op_business_runtime
+  USING (business_id = nullif(current_setting('dailio.business_id', true), ''));
+
+ALTER TABLE op.staff_role_permissions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.staff_role_permissions FORCE ROW LEVEL SECURITY;
+CREATE POLICY staff_role_permissions_scope ON op.staff_role_permissions FOR SELECT TO op_business_runtime
+  USING (business_id = nullif(current_setting('dailio.business_id', true), ''));
+
+ALTER TABLE op.authorization_versions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.authorization_versions FORCE ROW LEVEL SECURITY;
+CREATE POLICY authorization_versions_scope ON op.authorization_versions FOR SELECT TO op_business_runtime
+  USING (business_id = nullif(current_setting('dailio.business_id', true), ''));
+
+ALTER TABLE op.authorization_rules ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.authorization_rules FORCE ROW LEVEL SECURITY;
+CREATE POLICY authorization_rules_scope ON op.authorization_rules FOR SELECT TO op_business_runtime
+  USING (business_id = nullif(current_setting('dailio.business_id', true), ''));
+CREATE POLICY resolve_direct_owner ON op.business_owners FOR SELECT TO op_business_runtime
+  USING (business_id = nullif(current_setting('dailio.business_id', true), ''));
+GRANT SELECT ON op.team_role_assignments, op.staff_role_permissions, op.authorization_versions, op.authorization_rules,
+  op.business_owners TO op_business_runtime;
+
+ALTER TABLE op.directory_audit ADD COLUMN caller text NOT NULL CHECK (caller IN ('operator','customer-qr','workflow','import','provider-event'));
+ALTER TABLE op.directory_audit ADD CONSTRAINT directory_audit_scope_key UNIQUE (business_id, id);
+CREATE POLICY directory_audit_actor ON op.directory_audit AS RESTRICTIVE FOR INSERT TO op_business_runtime
+  WITH CHECK (actor_id = nullif(current_setting('dailio.actor_id', true), ''));
+
+CREATE TABLE op.directory_event_outbox (
+  id op.platform_id PRIMARY KEY,
+  business_id op.platform_id NOT NULL,
+  audit_id op.platform_id NOT NULL,
+  event text NOT NULL CHECK (event IN ('person_created', 'person_linked', 'company_created', 'team_created', 'team_member_added', 'capacity_activated', 'capacity_deactivated', 'contact_granted', 'contact_accepted', 'staff_invited', 'staff_invite_accepted', 'staff_invite_revoked', 'staff_access_requested', 'staff_access_approved', 'ownership_transfer_invited', 'ownership_transfer_revoked', 'ownership_transferred', 'ownership_relinquished', 'representative_granted', 'representative_expired', 'representative_renewed', 'representative_revoked')),
+  subject_id op.platform_id NOT NULL,
+  actor_id op.platform_id NOT NULL REFERENCES op.users(id),
+  caller text NOT NULL CHECK (caller IN ('operator','customer-qr','workflow','import','provider-event')),
+  schema_version integer NOT NULL CHECK (schema_version = 1),
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  FOREIGN KEY (business_id, audit_id) REFERENCES op.directory_audit (business_id, id),
+  UNIQUE (business_id, audit_id)
+);
+ALTER TABLE op.directory_event_outbox ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.directory_event_outbox FORCE ROW LEVEL SECURITY;
+CREATE POLICY directory_outbox_writer ON op.directory_event_outbox FOR INSERT TO op_business_runtime
+  WITH CHECK (business_id = nullif(current_setting('dailio.business_id', true), '')
+    AND actor_id = nullif(current_setting('dailio.actor_id', true), ''));
+GRANT INSERT ON op.directory_event_outbox TO op_business_runtime;
+
+CREATE TABLE op.directory_command_responses (
+  business_id op.platform_id NOT NULL,
+  actor_id op.platform_id NOT NULL,
+  effect_id op.platform_id NOT NULL,
+  result jsonb NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  PRIMARY KEY (business_id, actor_id, effect_id),
+  FOREIGN KEY (business_id, actor_id, effect_id) REFERENCES op.directory_commands (business_id, actor_id, id)
+);
+ALTER TABLE op.directory_command_responses ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.directory_command_responses FORCE ROW LEVEL SECURITY;
+CREATE POLICY directory_response_actor ON op.directory_command_responses TO op_business_runtime
+  USING (business_id = nullif(current_setting('dailio.business_id', true), '')
+    AND actor_id = nullif(current_setting('dailio.actor_id', true), ''))
+  WITH CHECK (business_id = nullif(current_setting('dailio.business_id', true), '')
+    AND actor_id = nullif(current_setting('dailio.actor_id', true), ''));
+GRANT SELECT, INSERT ON op.directory_command_responses TO op_business_runtime;
+
+CREATE TABLE op.workflow_runs (
+  id op.platform_id PRIMARY KEY,
+  business_id op.platform_id NOT NULL REFERENCES op.businesses(id),
+  UNIQUE (business_id,id)
+);
+CREATE TABLE op.workflow_run_steps (
+  id op.platform_id PRIMARY KEY,
+  business_id op.platform_id NOT NULL,
+  run_id op.platform_id NOT NULL,
+  completed_at timestamptz,
+  FOREIGN KEY (business_id,run_id) REFERENCES op.workflow_runs(business_id,id),
+  UNIQUE (business_id,run_id,id)
+);
+CREATE TABLE op.workflow_jobs (
+  id op.platform_id PRIMARY KEY,
+  business_id op.platform_id NOT NULL,
+  run_id op.platform_id NOT NULL,
+  occurrence_key text NOT NULL,
+  due_at timestamptz NOT NULL,
+  status text NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','claimed','completed','needs_review')),
+  attempt bigint NOT NULL DEFAULT 0 CHECK (attempt >= 0),
+  lease_until timestamptz,
+  claimed_by op.platform_id REFERENCES op.users(id),
+  last_completed_step_id op.platform_id,
+  CHECK ((status = 'claimed') = (lease_until IS NOT NULL) AND (lease_until IS NOT NULL) = (claimed_by IS NOT NULL)),
+  UNIQUE (business_id,run_id,occurrence_key),
+  FOREIGN KEY (business_id,run_id) REFERENCES op.workflow_runs(business_id,id),
+  FOREIGN KEY (business_id,run_id,last_completed_step_id) REFERENCES op.workflow_run_steps(business_id,run_id,id)
+);
+CREATE INDEX op_workflow_due ON op.workflow_jobs (business_id,due_at,id) WHERE status IN ('queued','claimed');
+
+ALTER TABLE op.workflow_runs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.workflow_runs FORCE ROW LEVEL SECURITY;
+CREATE POLICY workflow_runs_scope ON op.workflow_runs TO op_business_runtime, op_worker_runtime
+  USING (business_id = nullif(current_setting('dailio.business_id', true), ''))
+  WITH CHECK (business_id = nullif(current_setting('dailio.business_id', true), ''));
+
+ALTER TABLE op.workflow_run_steps ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.workflow_run_steps FORCE ROW LEVEL SECURITY;
+CREATE POLICY workflow_run_steps_scope ON op.workflow_run_steps TO op_business_runtime, op_worker_runtime
+  USING (business_id = nullif(current_setting('dailio.business_id', true), ''))
+  WITH CHECK (business_id = nullif(current_setting('dailio.business_id', true), ''));
+
+ALTER TABLE op.workflow_jobs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op.workflow_jobs FORCE ROW LEVEL SECURITY;
+CREATE POLICY workflow_jobs_scope ON op.workflow_jobs TO op_business_runtime, op_worker_runtime
+  USING (business_id = nullif(current_setting('dailio.business_id', true), ''))
+  WITH CHECK (business_id = nullif(current_setting('dailio.business_id', true), ''));
+GRANT SELECT ON op.workflow_runs, op.workflow_jobs, op.workflow_run_steps TO op_business_runtime, op_worker_runtime;
+GRANT INSERT (id,business_id,run_id,occurrence_key,due_at) ON op.workflow_jobs TO op_business_runtime;
+GRANT UPDATE (status,attempt,lease_until,claimed_by,last_completed_step_id) ON op.workflow_jobs TO op_worker_runtime;
 
 COMMIT;

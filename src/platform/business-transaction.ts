@@ -1,5 +1,5 @@
 ﻿import type { QueryResult, QueryResultRow } from "pg";
-import type { BusinessAccess } from "./business-access.js";
+import type { BusinessAccess, CommandCaller } from "./business-access.js";
 import {
   withPostgresTransaction,
   type PostgresPool,
@@ -8,6 +8,7 @@ import {
 export interface BusinessTransaction {
   readonly businessId: string;
   readonly actorId: string;
+  readonly caller: CommandCaller;
   query<Row extends QueryResultRow = QueryResultRow>(
     statement: string,
     parameters?: unknown[],
@@ -20,7 +21,7 @@ export async function withBusinessTransaction<T>(
   access: BusinessAccess,
   run: (transaction: BusinessTransaction) => Promise<T>,
 ): Promise<T> {
-  const { businessId, actorId } = access;
+  const { businessId, actorId, caller } = access;
   return withPostgresTransaction(pool, async (client) => {
     await client.query(
       "SELECT set_config('dailio.business_id', $1, true), set_config('dailio.actor_id', $2, true)",
@@ -31,6 +32,7 @@ export async function withBusinessTransaction<T>(
       return await run({
         businessId,
         actorId,
+        caller,
         async query<Row extends QueryResultRow>(
           statement: string,
           parameters?: unknown[],

@@ -1,4 +1,4 @@
-{
+﻿{
   "name": "dailio-op",
   "private": true,
   "version": "0.1.0",
@@ -9,7 +9,7 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/api/main.js",
     "type-check": "tsc -p tsconfig.json --noEmit",
-    "test": "npm run build && node --test \"dist/**/*.test.js\"",
+    "test": "npm run build && node --test --test-concurrency=4 \"dist/**/*.test.js\"",
     "format:check": "prettier --check src package.json tsconfig.json",
     "format": "prettier --write src package.json tsconfig.json"
   },

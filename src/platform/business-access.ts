@@ -26,10 +26,16 @@ export class BusinessAccessDenied extends Error {
 export class BusinessAccess {
   readonly #businessId: string;
   readonly #actorId: string;
+  readonly #caller: CommandCaller;
 
-  private constructor(businessId: string, actorId: string) {
+  private constructor(
+    businessId: string,
+    actorId: string,
+    caller: CommandCaller,
+  ) {
     this.#businessId = businessId;
     this.#actorId = actorId;
+    this.#caller = caller;
   }
 
   static authorize(
@@ -48,11 +54,19 @@ export class BusinessAccess {
       throw new BusinessAccessDenied();
     }
 
-    return new BusinessAccess(requestedBusinessId, authority.actorId);
+    return new BusinessAccess(
+      requestedBusinessId,
+      authority.actorId,
+      authority.caller,
+    );
   }
 
   get businessId(): string {
     return this.#businessId;
+  }
+
+  get caller(): CommandCaller {
+    return this.#caller;
   }
 
   get actorId(): string {

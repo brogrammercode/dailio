@@ -1,12 +1,12 @@
-﻿# 🚀 DAILIO OP implementation plan
+# 🚀 DAILIO OP implementation plan
 
 ## 📍 Resume here
 
 - **Branch** `OP` in the separate `gym-OP` worktree.
 - **Existing application** `main` at `0786222`, pushed before the clean branch.
 - **Clean baseline** `b8d3309`, with only `ARCHITECTURE.md` inherited.
-- **Current checkpoint** Phase 1 design checks complete; P2-11 verified. Tested direct owner setup, denied representative access, ownerless representative draft, intended verified ownership, wrong-Business and wrong-account denial, idempotent retries, and rollback on audit failure. Onboarding remains an internal service pending grant resolution and route integration.
-- **Next task** P2-12 implement Business-scoped canonical people and companies. P2-08 remains open for independent native allocator concurrency.
+- **Current checkpoint** P2-19 in progress. Disposable pg verified occurrence deduplication, due ordering, scoped worker/attempt fencing, stale expiry and reclaim, confirmed-step checkpoints and uncertain outcomes held for review. Independent native SKIP LOCKED contention and worker scheduling remain unverified.
+- **Next task** P2-20 implement bounded workflow authority continuation. Revisit P2-08, P2-14 and P2-19 native race verification when an isolated PostgreSQL server is available.
 - **Authority** [Target architecture](ARCHITECTURE.md), sections 13–15. Legacy `CONTEXT.md` is preserved on `main`.
 - **Current limit** No legacy data migration, OP schema execution, live credentials, provisioning or deployment. Only disposable in-memory test tables were created.
 
@@ -203,6 +203,12 @@ The [unapplied schema draft](design/initial-schema.sql) starts with schema owner
 The onboarding repository takes a separately privileged pool and server-resolved actor context. Owner-created drafts receive direct ownership in the creation transaction. Authorized representative drafts get an expiring, Business-bound ownership claim. Only an account with a freshly verified matching Google email can accept; acceptance and its append-only audit share one transaction. Both drafts still need deliberate setup activation. Resolve the representative grant and verified account context before exposing these commands over HTTP.
 
 The preview claim key must stay available for active claims and the associated replay window. Configure lifetime and rotation before enabling real onboarding. No emails or invitations were sent by the local fixture.
+
+### 👥 Directory implementation boundary
+
+P2-12 uses an authorized Business operator to manage records and flat teams, a verified Google actor to associate their own canonical person, and explicitly delegated company contacts to act for a selected party. Resolve Business and caller authority on the server. Write canonical profiles and independent capacities under Business scope; never infer authority from email or a company domain. Serialize conflicting directory transitions, preserve history, and audit accepted changes without raw identity data.
+
+The allocator upsert and synthetic RLS pool are available. Docker has no active local engine and native PostgreSQL binaries were not found. Keep P2-08 native concurrency open and use disposable fixtures for dependency-independent directory work.
 
 ### 🧰 Current OP commands
 
@@ -445,21 +451,21 @@ Build shared runtime controls without touching existing data.
 - 📎 **Evidence** Onboarding scenario.
 - 📍 **Checkpoint** Tested direct owner setup, denied representative access, ownerless representative draft, intended verified ownership, wrong-Business and wrong-account denial, idempotent retries, and rollback on audit failure. Onboarding remains an internal service pending grant resolution and route integration.
 
-### 🔹 P2-12 · Implement canonical people and companies
+### ✅ P2-12 · Implement canonical people and companies
 
-- [ ] 🛠️ Profiles, teams, capacities and contact delegation.
+- [x] 🛠️ Profiles, teams, capacities and contact delegation.
 - 🔗 **Order** After the relevant outputs of P2-11 are available.
 - 🧪 **Verify** Reject ambiguous linking and unauthorized representation without merging history.
 - 📎 **Evidence** AC-09.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Verified canonical people and companies, scoped idempotency, independent capacities, staff-only flat teams, ambiguous/foreign association denial, intended explicit contact acceptance and limited delegation. Audit rejects destructive writes. Public routes await trusted authority wiring.
 
-### 🔹 P2-13 · Implement membership and invitations
+### ✅ P2-13 · Implement membership and invitations
 
-- [ ] 🛠️ Idempotent invitation and join/approve commands.
+- [x] 🛠️ Idempotent invitation and join/approve commands.
 - 🔗 **Order** After the relevant outputs of P2-12 are available.
 - 🧪 **Verify** Test terminal token use, user mismatch and Business fences.
 - 📎 **Evidence** Invitation API tests.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Verified Business-scoped single-use, revoked and expired staff invitations, verified canonical linking, ordinary role delegation limits, pending self-requests and authorized approval. Retries are scoped and no raw invite token is persisted in command results. Public HTTP authority and delivery are later gates.
 
 ### 🔹 P2-14 · Implement protected ownership
 
@@ -467,39 +473,39 @@ Build shared runtime controls without touching existing data.
 - 🔗 **Order** After the relevant outputs of P2-13 are available.
 - 🧪 **Verify** Race two removal operations and verify the sole active owner survives.
 - 📎 **Evidence** Owner concurrency suite.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Implemented direct ownership transfer, verified acceptance, revocation, atomic incoming-before-outgoing update, scoped audit/outbox and last-owner denial. Disposable pg verifies two competing removal requests; independent simultaneous native connections remain unverified.
 
-### 🔹 P2-15 · Implement representatives and grants
+### ✅ P2-15 · Implement representatives and grants
 
-- [ ] 🛠️ Audited scoped expiry, renewal and revocation.
+- [x] 🛠️ Audited scoped expiry, renewal and revocation.
 - 🔗 **Order** After the relevant outputs of P2-14 are available.
 - 🧪 **Verify** Confirm configuration grant does not imply support operations.
 - 📎 **Evidence** Representative access tests.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Verified direct-owner grant authorization, 24-hour default, explicit durations, configuration-only scopes, separate read-role access, expiration, renewal, revocation and audit. Actual platform representative directory and desktop/owner screens remain integration work.
 
-### 🔹 P2-16 · Implement RBAC and structured ABAC
+### ✅ P2-16 · Implement RBAC and structured ABAC
 
-- [ ] 🛠️ Versioned policy evaluation and safe diagnostics.
+- [x] 🛠️ Versioned policy evaluation and safe diagnostics.
 - 🔗 **Order** After the relevant outputs of P2-15 are available.
 - 🧪 **Verify** Run allow/deny, missing selectors, team and related-field tests.
 - 📎 **Evidence** Authorization suite.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Verified current direct/team roles, Business-only owner precedence, versioned nested typed ABAC, missing-fact denial, independent field and resource checks and safe forbidden results. Policy publication UI and dispatcher integration remain subsequent work.
 
-### 🔹 P2-17 · Implement scoped audit and event writes
+### ✅ P2-17 · Implement scoped audit and event writes
 
-- [ ] 🛠️ Immutable audit, event/caller contract and one commit boundary.
+- [x] 🛠️ Immutable audit, event/caller contract and one commit boundary.
 - 🔗 **Order** After the relevant outputs of P2-16 are available.
 - 🧪 **Verify** Force rollback and confirm neither history nor state survives partly.
 - 📎 **Evidence** Atomicity checks.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Directory commands write state, actor/caller audit and minimal versioned outbox rows in one scoped transaction. Injected outbox failure rolled back state, audit and replay metadata; retry committed once. Delivery remains later work.
 
-### 🔹 P2-18 · Implement durable effect registry
+### ✅ P2-18 · Implement durable effect registry
 
-- [ ] 🛠️ Scoped request hash, stored response and durable deduplication.
+- [x] 🛠️ Scoped request hash, stored response and durable deduplication.
 - 🔗 **Order** After the relevant outputs of P2-17 are available.
 - 🧪 **Verify** Test conflict, response expiry and effect replay.
 - 📎 **Evidence** AC-06 and AC-21.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Verified a durable scoped effect and a separate replay artifact: identical requests replay, changed requests conflict, and after simulated response expiry the original effect and outbox remain singular. Runtime cannot purge responses. Cleanup policy and workflow/provider integration are pending.
 
 ### 🔹 P2-19 · Build queue claims and work leasing
 
@@ -507,7 +513,7 @@ Build shared runtime controls without touching existing data.
 - 🔗 **Order** After the relevant outputs of P2-18 are available.
 - 🧪 **Verify** Race heartbeat and reclaim, and test stale acknowledgement.
 - 📎 **Evidence** AC-17 and AC-21.
-- 📍 **Checkpoint** ⬜ Planned.
+- 📍 **Checkpoint** Disposable pg verified occurrence deduplication, due ordering, scoped worker/attempt fencing, stale expiry and reclaim, confirmed-step checkpoints and uncertain outcomes held for review. Independent native SKIP LOCKED contention and worker scheduling remain unverified.
 
 ### 🔹 P2-20 · Implement work authority continuity
 
@@ -1120,3 +1126,13 @@ Keep later work behind the owner's current scope.
 - 2026-12-08 · P2-07 · Verified two-Business isolation through the pg pool against disposable PostgreSQL, including same-connection reuse, unset scope, forced RLS, explicit predicates, composite foreign keys and role privileges. Full OP schema and external native-server validation remain unverified.
 - 2026-12-08 · P2-11 · Tested direct owner setup, denied representative access, ownerless representative draft, intended verified ownership, wrong-Business and wrong-account denial, idempotent retries, and rollback on audit failure. Onboarding remains an internal service pending grant resolution and route integration.
 - 2026-12-08 · Phase 1 design and local identity/onboarding checkpoint · 21 tests, formatting, type-check, build and dependency audit passed. The OP schema draft remains unapplied.
+- 2026-12-08 · P2-12 · Verified OP and mapped operator, Google self-association and delegated contact boundaries. Using the existing allocator and disposable scoped pg fixtures. P2-08 native concurrency remains unverified.
+- 2026-12-08 · P2-12 · Verified canonical people and companies, scoped idempotency, independent capacities, staff-only flat teams, ambiguous/foreign association denial, intended explicit contact acceptance and limited delegation. Audit rejects destructive writes. Public routes await trusted authority wiring.
+- 2026-12-08 · P2-13 · Verified Business-scoped single-use, revoked and expired staff invitations, verified canonical linking, ordinary role delegation limits, pending self-requests and authorized approval. Retries are scoped and no raw invite token is persisted in command results. Public HTTP authority and delivery are later gates.
+- 2026-12-08 · P2-14 · Implemented direct ownership transfer, verified acceptance, revocation, atomic incoming-before-outgoing update, scoped audit/outbox and last-owner denial. Disposable pg verifies two competing removal requests; independent simultaneous native connections remain unverified.
+- 2026-12-08 · P2-15 · Verified direct-owner grant authorization, 24-hour default, explicit durations, configuration-only scopes, separate read-role access, expiration, renewal, revocation and audit. Actual platform representative directory and desktop/owner screens remain integration work.
+- 2026-12-08 · P2-16 · Verified current direct/team roles, Business-only owner precedence, versioned nested typed ABAC, missing-fact denial, independent field and resource checks and safe forbidden results. Policy publication UI and dispatcher integration remain subsequent work.
+- 2026-12-08 · P2-17 · Directory commands write state, actor/caller audit and minimal versioned outbox rows in one scoped transaction. Injected outbox failure rolled back state, audit and replay metadata; retry committed once. Delivery remains later work.
+- 2026-12-08 · P2-18 · Verified a durable scoped effect and a separate replay artifact: identical requests replay, changed requests conflict, and after simulated response expiry the original effect and outbox remain singular. Runtime cannot purge responses. Cleanup policy and workflow/provider integration are pending.
+- 2026-12-08 · P2-19 · Disposable pg verified occurrence deduplication, due ordering, scoped worker/attempt fencing, stale expiry and reclaim, confirmed-step checkpoints and uncertain outcomes held for review. Independent native SKIP LOCKED contention and worker scheduling remain unverified.
+- 2026-12-08 · Directory and access milestone · 30 tests, formatting, type-check, build and dependency audit passed. Test concurrency is capped at four for disposable PostgreSQL fixtures. OP schema remains unapplied.
